@@ -72,7 +72,7 @@ async function runSearch(env, chatId, seed = "", mode = "balanced") {
     mode,
     minLength: 5,
     maxLength: mode === "short" ? 7 : 12,
-    maxCandidates: 15,
+    maxCandidates: 8,
   });
 
   const available = data.results.filter((item) => item.status === "available");
