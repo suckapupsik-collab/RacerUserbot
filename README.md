@@ -7,7 +7,7 @@ RacerUserbot is a Telegram username search website, Supabase-backed account syst
 Cloudflare Pages site: https://raceruserbot.pages.dev
 Repository: https://github.com/suckapupsik-collab/RacerUserbot
 
-The website is deployed from `web/`. It accepts usernames to check rather than generating usernames. The Pages Function in `functions/api/check.js` inspects Telegram's public page and deliberately returns `unknown` when it cannot determine a result. Its "possibly available" status is heuristic, not an official Telegram availability guarantee.
+The website is deployed from `web/`. Its main mode automatically generates candidate usernames, checks them through several public sources, and sorts likely available candidates first. A secondary mode can check a user-supplied list. The result is heuristic, not an official Telegram availability guarantee.
 
 ## Supabase
 
@@ -40,7 +40,7 @@ Do not deploy the bot with secrets inside source files. Keep the service-role ke
 
 ## Telegram username search bot
 
-The username finder works **without MTProto, API_ID, or API_HASH**. The Mini App and the public checker use Cloudflare Pages Functions. The Telegram chat bot uses the official Telegram Bot API only.
+The username finder works **without MTProto, API_ID, or API_HASH**. The Mini App and Telegram chat bot use the same server-side candidate generator and multi-source checker. The chat bot uses the official Telegram Bot API only.
 
 ### What gets checked
 
@@ -76,11 +76,13 @@ The result distinguishes `available` (probable candidate), `occupied`, `collecti
 
 ### Commands
 
-- `/start` — open the menu.
-- `/check name1 name2` — check a list (up to 10 names).
-- `/generate [word]` — generate candidates and check them.
-- Send usernames as a normal message, separated by spaces, commas, or new lines.
+- `/start` — open the menu with automatic search buttons and the Mini App launcher.
+- `/search` — generate and check candidates automatically.
+- `/search racer` — use `racer` as an optional word stem and generate related candidates.
+- `/short` — search short 5–7 character candidates.
+- `/help` — show instructions.
+- Any ordinary message is treated as an optional generation seed, not as a username to check.
 
-The Mini App keeps its existing Google sign-in, account linking, search history, and admin panel. Username search and generation are handled by the separate checker module.
+The Mini App opens on automatic search by default: choose a style, length range, and number of candidates; the server generates and checks candidates. Manual list checking remains available as a secondary tab. Google sign-in, Telegram account linking, search history, and the admin panel are retained.
 
 Never commit the bot token or Supabase service-role credentials to Git. The existing account-linking bot in `bot/main.py` is a separate process and remains unchanged.
