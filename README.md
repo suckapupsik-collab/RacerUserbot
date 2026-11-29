@@ -83,6 +83,6 @@ The result distinguishes `available` (probable candidate), `occupied`, `collecti
 - `/help` — show instructions.
 - Any ordinary message is treated as an optional generation seed, not as a username to check.
 
-The Mini App opens on automatic search by default: choose a style, length range, and number of candidates; the server generates and checks candidates. Manual list checking remains available as a secondary tab. Google sign-in, Telegram account linking, search history, and the admin panel are retained.
+The Mini App opens on automatic search by default: choose a style, length range, and up to 8 candidates per run; the server generates and checks candidates. Manual list checking remains available as a secondary tab. Google sign-in, Telegram account linking, search history, and the admin panel are retained.
 
 Never commit the bot token or Supabase service-role credentials to Git. The existing account-linking bot in `bot/main.py` is a separate process and remains unchanged.
