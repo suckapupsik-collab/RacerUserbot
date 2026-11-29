@@ -1,8 +1,12 @@
 export const MAX_USERNAMES_PER_REQUEST = 10;
-export const USERNAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
+export const USERNAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{3,30}[A-Za-z0-9]$/;
 
 export function normalizeUsername(value) {
-  return String(value ?? "").trim().replace(/^@+/, "");
+  return String(value ?? "")
+    .trim()
+    .replace(/^https?:\/\/(?:www\.)?(?:t\.me|telegram\.me)\//i, "")
+    .replace(/^@+/, "")
+    .replace(/\/$/, "");
 }
 
 export function isValidUsername(value) {
@@ -11,71 +15,84 @@ export function isValidUsername(value) {
 
 export function parseUsernames(value, limit = MAX_USERNAMES_PER_REQUEST) {
   const seen = new Set();
-  const values = String(value ?? "").split(/[\s,;]+/).map(normalizeUsername).filter(Boolean);
-  const result = [];
+  const values = String(value ?? "")
+    .split(/[\s,;]+/)
+    .map(normalizeUsername)
+    .filter(Boolean);
+  const usernames = [];
   let truncated = false;
 
   for (const username of values) {
     const key = username.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    if (result.length >= limit) {
+    if (usernames.length >= limit) {
       truncated = true;
       continue;
     }
-    result.push(username);
+    usernames.push(username);
   }
 
-  return { usernames: result, truncated };
+  return { usernames, truncated };
 }
 
-export function classifyTelegramError(error) {
-  const message = [
-    error?.errorMessage,
-    error?.message,
-    error?.type,
-    error?.code,
-    error?.constructor?.name,
-  ].filter(Boolean).join(" ").toUpperCase();
-
-  if (message.includes("USERNAME_NOT_OCCUPIED")) {
-    return { status: "free" };
-  }
-  if (message.includes("USERNAME_INVALID")) {
-    return { status: "invalid" };
-  }
-  if (message.includes("USERNAME_PURCHASE_AVAILABLE")) {
-    return { status: "collectible" };
-  }
-
-  const floodWait = message.match(/FLOOD_WAIT[_\s:]*(\d+)/);
-  if (floodWait) {
-    return { status: "rate_limited", retryAfter: Number(floodWait[1]) };
-  }
-  if (message.includes("FLOOD_PREMIUM_WAIT") || message.includes("FLOOD_WAIT")) {
-    return { status: "rate_limited", retryAfter: null };
-  }
-
-  return { status: "unknown" };
+function randomInt(max) {
+  return Math.floor(Math.random() * max);
 }
 
-export function generateCandidates(seed = "", limit = 6) {
+function randomString(chars, length) {
+  let value = "";
+  for (let i = 0; i < length; i += 1) value += chars[randomInt(chars.length)];
+  return value;
+}
+
+export function generateCandidates(seed = "", limit = 10, options = {}) {
   const cleanedSeed = normalizeUsername(seed)
     .replace(/[^A-Za-z0-9_]/g, "")
     .replace(/^[^A-Za-z]+/, "")
+    .replace(/_+$/g, "")
     .slice(0, 24);
-  const roots = cleanedSeed.length >= 3
-    ? [cleanedSeed]
-    : ["nova", "racer", "zen", "flame", "fox", "milo", "vortex", "pixel", "luna", "wave"];
+
+  const minLength = Math.max(5, Math.min(32, Number(options.minLength) || 5));
+  const maxLength = Math.max(minLength, Math.min(32, Number(options.maxLength) || 12));
+  const mode = options.mode || "balanced";
+  const letters = "abcdefghijklmnopqrstuvwxyz";
+  const lettersAndDigits = letters + "0123456789";
+  const stems = cleanedSeed.length >= 3
+    ? [cleanedSeed.toLowerCase()]
+    : ["nova", "racer", "zen", "flame", "fox", "milo", "vortex", "pixel", "luna", "wave", "astro", "nex"];
 
   const candidates = new Set();
   let attempts = 0;
-  while (candidates.size < limit && attempts < limit * 30) {
+  const target = Math.max(1, Math.min(30, Number(limit) || 10));
+
+  while (candidates.size < target && attempts < target * 80) {
     attempts += 1;
-    const root = roots[Math.floor(Math.random() * roots.length)];
-    const suffix = String(Math.floor(10 + Math.random() * 9900));
-    const candidate = `${root}${suffix}`;
-    if (isValidUsername(candidate)) candidates.add(candidate);
+    const root = stems[randomInt(stems.length)];
+    let candidate = "";
+
+    if (mode === "short") {
+      const length = Math.max(5, Math.min(7, minLength + randomInt(Math.max(1, Math.min(3, maxLength - minLength + 1)))));
+      candidate = randomString(letters, 1) + randomString(lettersAndDigits, length - 1);
+    } else if (mode === "numbers") {
+      const room = Math.max(2, maxLength - root.length);
+      const suffixLength = Math.max(2, Math.min(room, 2 + randomInt(Math.max(1, room - 1))));
+      candidate = root.slice(0, maxLength - suffixLength) + randomString("0123456789", suffixLength);
+    } else if (mode === "letters") {
+      const room = Math.max(1, maxLength - root.length);
+      candidate = root + randomString(letters, Math.max(1, Math.min(room, randomInt(room) + 1)));
+    } else {
+      const room = Math.max(2, maxLength - root.length);
+      const suffixLength = Math.max(2, Math.min(room, 2 + randomInt(Math.max(1, room - 1))));
+      const suffix = mode === "words"
+        ? randomString(letters, suffixLength)
+        : randomString(lettersAndDigits, suffixLength);
+      candidate = root.slice(0, maxLength - suffixLength) + suffix;
+    }
+
+    if (candidate.length >= minLength && candidate.length <= maxLength && isValidUsername(candidate)) {
+      candidates.add(candidate);
+    }
   }
 
   return [...candidates];
