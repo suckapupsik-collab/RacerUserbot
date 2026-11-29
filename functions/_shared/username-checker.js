@@ -21,7 +21,7 @@ function matchText(html, regex) {
   return match ? stripTags(match[1]) : "";
 }
 
-async function fetchPage(url) {
+async function fetchPage(url, extraHeaders = {}) {
   try {
     const response = await fetch(url, {
       method: "GET",
@@ -29,6 +29,7 @@ async function fetchPage(url) {
       headers: {
         accept: "text/html,application/xhtml+xml",
         "user-agent": USER_AGENT,
+        ...extraHeaders,
       },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -143,7 +144,10 @@ export async function checkUsername(input, env = {}) {
     fetchPage("https://t.me/" + encoded),
     fetchPage("https://telegram.me/" + encoded),
     fetchPage("https://t.me/s/" + encoded),
-    fetchPage("https://fragment.com/username/" + encoded),
+    fetchPage("https://fragment.com/username/" + encoded, {
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+      referer: "https://fragment.com/",
+    }),
     inspectBotApi(env, username),
   ]);
 
@@ -157,6 +161,7 @@ export async function checkUsername(input, env = {}) {
     telegramMirror: mirror.state,
     channelPreview: preview.state,
     fragment: fragment.state,
+    fragmentReason: fragment.reason,
     botApi: botApi.state,
   };
 
