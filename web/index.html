@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#090d18">
-  <meta name="description" content="RacerUserbot — поиск, генерация и проверка редких Telegram username.">
+  <meta name="description" content="RacerUserbot — автоматический поиск и проверка редких Telegram username.">
   <title>RacerUserbot — поиск редких username</title>
   <link rel="stylesheet" href="./style.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -26,8 +26,8 @@
     <main>
       <section class="hero">
         <p class="eyebrow">TELEGRAM USERNAME FINDER</p>
-        <h1>Найди свой <span class="gradient">редкий username</span></h1>
-        <p class="hero-copy">Генерируй варианты, проверяй списки и отбирай имена, которые выглядят свободными. Несколько источников вместо одной догадки.</p>
+        <h1>Найди редкий <span class="gradient">Telegram username</span></h1>
+        <p class="hero-copy">Задай необязательное слово или тему — сервис сам подберёт варианты, проверит их и покажет вероятно свободные имена.</p>
         <div class="hero-pills"><span>⌕ Мультипроверка</span><span>✦ Поиск редких имён</span><span>↗ Fragment</span></div>
       </section>
 
@@ -38,24 +38,24 @@
         </div>
 
         <div class="mode-switch" role="tablist" aria-label="Режим поиска">
-          <button type="button" class="mode-tab active" data-mode="check" aria-selected="true">Проверить список</button>
-          <button type="button" class="mode-tab" data-mode="find" aria-selected="false">Найти свободные</button>
+          <button type="button" class="mode-tab active" data-mode="find" aria-selected="true">Автопоиск</button>
+          <button type="button" class="mode-tab" data-mode="check" aria-selected="false">Проверить список</button>
         </div>
 
-        <form id="search-form" class="search-mode">
-          <label for="username">Вставь username или несколько имён</label>
+        <form id="search-form" class="search-mode" hidden>
+          <label for="username">Готовый список для дополнительной проверки</label>
           <textarea id="username" rows="3" maxlength="1200" placeholder="@racer_video&#10;@rare_name_01&#10;shortname"></textarea>
           <div class="form-footer">
-            <p class="hint">До 10 имён за запрос. Можно вставить @username, t.me/username или список строками.</p>
+            <p class="hint">Дополнительная функция: проверь до 10 готовых имён вручную.</p>
             <button class="button primary" id="search-button" type="submit">Проверить список <span>→</span></button>
           </div>
         </form>
 
-        <form id="find-form" class="search-mode" hidden>
+        <form id="find-form" class="search-mode">
           <div class="find-grid">
             <div class="field-wide">
-              <label for="search-seed">Слово или основа (необязательно)</label>
-              <input id="search-seed" type="text" maxlength="22" placeholder="Например: racer, flame, milo">
+              <label for="search-seed">Слово или тема поиска (необязательно)</label>
+              <input id="search-seed" type="text" maxlength="22" placeholder="Например: racer, flame, milo — или оставь пустым">
             </div>
             <div>
               <label for="search-mode">Стиль поиска</label>
@@ -81,10 +81,16 @@
                 <option value="12" selected>12</option><option value="16">16</option><option value="24">24</option>
               </select>
             </div>
+            <div>
+              <label for="search-count">Проверить кандидатов</label>
+              <select id="search-count">
+                <option value="10">10</option><option value="15" selected>15</option><option value="20">20</option>
+              </select>
+            </div>
           </div>
           <div class="form-footer">
-            <p class="hint">Сгенерирую до 10 вариантов и сразу проверю их по доступным источникам.</p>
-            <button class="button primary" id="find-button" type="submit">Найти варианты <span>✦</span></button>
+            <p class="hint">Сам подберу 10–20 вариантов, проверю их и подниму вероятно свободные наверх.</p>
+            <button class="button primary" id="find-button" type="submit">Найти username <span>✦</span></button>
           </div>
         </form>
 
@@ -100,7 +106,7 @@
         </div>
         <div id="results" class="results empty">
           <div class="empty-icon">⌕</div>
-          <p>Введи список имён или запусти поиск редких username.</p>
+          <p>Запусти автопоиск — список имён вводить не нужно.</p>
         </div>
         <p class="notice"><b>Важно:</b> без MTProto/API_HASH нельзя получить официальный ответ Telegram о возможности регистрации каждого имени. Здесь сверяются публичные страницы Telegram, предпросмотр каналов и Fragment; «возможно свободен» — кандидат, а не гарантия. Короткие имена и резервы требуют ручной проверки в приложении Telegram.</p>
       </section>
