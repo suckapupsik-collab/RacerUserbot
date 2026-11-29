@@ -37,43 +37,50 @@ The bot validates the one-time challenge created by the signed-in website user a
 Do not deploy the bot with secrets inside source files. Keep the service-role key private.
 
 
+
 ## Telegram username search bot
 
-The Telegram bot checker is a separate webhook endpoint at:
+The username finder works **without MTProto, API_ID, or API_HASH**. The Mini App and the public checker use Cloudflare Pages Functions. The Telegram chat bot uses the official Telegram Bot API only.
 
-`https://raceruserbot.pages.dev/api/username-bot`
+### What gets checked
 
-It uses the Telegram MTProto method `contacts.resolveUsername` through the pinned `teleproto` package. The existing account-linking bot in `bot/main.py` remains unchanged. Use a **separate bot token** for the username checker so its webhook does not conflict with the existing polling bot.
+- Telegram public page: `t.me/<username>`
+- Telegram mirror: `telegram.me/<username>`
+- Public channel preview: `t.me/s/<username>`
+- Fragment public username detail/search page (taken, on auction, for sale, sold, or no visible listing)
+- Bot API `getChat` as an extra positive signal for public channels/groups when the bot token is configured
 
-### Configure the checker
+The result distinguishes `available` (probable candidate), `occupied`, `collectible`, `unknown`, and `invalid`. Public pages cannot prove registration eligibility. Reserved names and short/collectible handles may not be claimable even when no public profile is visible. The interface therefore labels positive checks as **“Возможно свободен”**, not as a guarantee.
 
-1. Create a new bot with [@BotFather](https://t.me/BotFather) and copy its token.
-2. Get `api_id` and `api_hash` from [my.telegram.org](https://my.telegram.org).
-3. In Cloudflare Dashboard → Workers & Pages → `raceruserbot` → Settings → Variables and Secrets, add these as **Secrets** for Production:
+### Deploy the Telegram chat bot
+
+1. Create a separate bot using [@BotFather](https://t.me/BotFather) and copy its bot token.
+2. In Cloudflare → Pages → `raceruserbot` → Settings → Variables and Secrets, add one Production Secret:
    - `TG_BOT_TOKEN`
-   - `TG_API_ID`
-   - `TG_API_HASH`
-   - `TG_WEBHOOK_SECRET` (random 32+ character value using only letters, digits, underscore or hyphen)
-4. Register the webhook using the Bot API (keep the token and secret private):
-   `https://api.telegram.org/bot<TG_BOT_TOKEN>/setWebhook`
-   Send JSON body:
-   ```json
-   {
-     "url": "https://raceruserbot.pages.dev/api/username-bot",
-     "secret_token": "<TG_WEBHOOK_SECRET>",
-     "allowed_updates": ["message", "callback_query"],
-     "drop_pending_updates": true
-   }
+3. Register its webhook. The webhook verification secret is derived automatically as the SHA-256 hex digest of the bot token; no separate secret is needed:
+
+   ```powershell
+   $token = 'YOUR_BOT_TOKEN'
+   $sha = [System.Security.Cryptography.SHA256]::Create()
+   $secret = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($token)))).Replace('-', '').ToLowerInvariant()
+   $body = @{
+     url = 'https://raceruserbot.pages.dev/api/username-bot'
+     secret_token = $secret
+     allowed_updates = @('message', 'callback_query')
+     drop_pending_updates = $true
+   } | ConvertTo-Json
+   Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/bot$token/setWebhook" -ContentType 'application/json' -Body $body
    ```
-5. Open `https://raceruserbot.pages.dev/api/username-bot`. The JSON health result should report `"configured": true`.
 
-### Bot commands
+4. Open `https://raceruserbot.pages.dev/api/username-bot`. The endpoint reports `configured: true` once `TG_BOT_TOKEN` is set.
 
-- `/start` — show the menu.
-- `/check name1 name2` — check up to 10 usernames.
-- `/generate [prefix]` — generate and check candidate names.
-- Send a list of usernames separated by spaces, commas, or new lines.
+### Commands
 
-A positive result means Telegram returned `USERNAME_NOT_OCCUPIED` at the time of the check. It is a snapshot, not a guarantee that the name can be registered: availability can change, and collectible/reserved names or other restrictions may apply. FloodWait and ambiguous errors are never reported as free.
+- `/start` — open the menu.
+- `/check name1 name2` — check a list (up to 10 names).
+- `/generate [word]` — generate candidates and check them.
+- Send usernames as a normal message, separated by spaces, commas, or new lines.
 
-Never commit bot tokens, API hashes, webhook secrets, or Supabase service-role credentials to Git.
+The Mini App keeps its existing Google sign-in, account linking, search history, and admin panel. Username search and generation are handled by the separate checker module.
+
+Never commit the bot token or Supabase service-role credentials to Git. The existing account-linking bot in `bot/main.py` is a separate process and remains unchanged.
