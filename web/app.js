@@ -5,7 +5,7 @@
   let user = null;
   let profile = null;
   let lastResults = [];
-  let activeMode = "check";
+  let activeMode = "find";
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -54,63 +54,6 @@
         seen.add(key);
         return true;
       });
-  }
-
-  function randomInt(max) {
-    return Math.floor(Math.random() * max);
-  }
-
-  function randomString(chars, length) {
-    let value = "";
-    for (let i = 0; i < length; i += 1) value += chars[randomInt(chars.length)];
-    return value;
-  }
-
-  function generateNames(seed, count, mode, minLength, maxLength) {
-    const cleanedSeed = normalizeName(seed)
-      .replace(/[^A-Za-z0-9_]/g, "")
-      .replace(/^[^A-Za-z]+/, "")
-      .replace(/_+$/g, "")
-      .slice(0, 24)
-      .toLowerCase();
-    const stems = cleanedSeed.length >= 3
-      ? [cleanedSeed]
-      : ["nova", "racer", "zen", "flame", "fox", "milo", "vortex", "pixel", "luna", "wave", "astro", "nex"];
-    const letters = "abcdefghijklmnopqrstuvwxyz";
-    const alphaNumeric = letters + "0123456789";
-    const output = new Set();
-    let attempts = 0;
-
-    while (output.size < count && attempts < count * 100) {
-      attempts += 1;
-      const root = stems[randomInt(stems.length)];
-      const room = Math.max(1, maxLength - root.length);
-      let candidate = "";
-
-      if (mode === "short") {
-        const low = Math.max(5, Math.min(minLength, maxLength));
-        const high = Math.max(low, Math.min(7, maxLength));
-        const length = low + randomInt(Math.max(1, high - low + 1));
-        candidate = randomString(letters, 1) + randomString(alphaNumeric, length - 1);
-      } else if (mode === "numbers") {
-        const suffixLength = Math.max(2, Math.min(room, 2 + randomInt(Math.max(1, room - 1))));
-        candidate = root.slice(0, maxLength - suffixLength) + randomString("0123456789", suffixLength);
-      } else if (mode === "letters") {
-        const suffixLength = Math.max(1, randomInt(room) + 1);
-        candidate = root.slice(0, maxLength - suffixLength) + randomString(letters, suffixLength);
-      } else {
-        const suffixLength = Math.max(2, Math.min(room, 2 + randomInt(Math.max(1, room - 1))));
-        const suffix = randomString(mode === "words" ? letters : alphaNumeric, suffixLength);
-        candidate = root.slice(0, maxLength - suffixLength) + suffix;
-      }
-
-      if (
-        candidate.length >= minLength &&
-        candidate.length <= maxLength &&
-        /^[A-Za-z][A-Za-z0-9_]{3,30}[A-Za-z0-9]$/.test(candidate)
-      ) output.add(candidate);
-    }
-    return [...output];
   }
 
   async function login() {
@@ -280,6 +223,39 @@
     }
   }
 
+
+  async function runFinder(options, button, idleText) {
+    setButton(button, true, "Ищу username…", idleText);
+    $("results").classList.remove("empty");
+    $("results").innerHTML = '<div class="loading">Генерирую варианты и проверяю Telegram, предпросмотр каналов и Fragment…</div>';
+    $("result-summary").hidden = true;
+
+    try {
+      const response = await fetch("/api/search", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(options),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Автопоиск недоступен.");
+
+      const results = data.results || [];
+      showResults(results);
+      $("result-count").textContent = "Проверено " + data.candidatesScanned + " · найдено " + (data.summary?.available || 0) + " вероятных кандидатов";
+      await saveHistory(results.map((item) => item.username));
+      if ((data.summary?.available || 0) > 0) {
+        toast("Автопоиск завершён. Найдено кандидатов: " + data.summary.available);
+      } else {
+        toast("Проверено " + data.candidatesScanned + " вариантов. Попробуй ещё раз или поменяй основу.");
+      }
+    } catch (error) {
+      $("results").innerHTML = '<div class="loading">' + esc(error.message || "Ошибка автопоиска") + '</div>';
+      toast(error.message || "Ошибка автопоиска.", true);
+    } finally {
+      setButton(button, false, "Ищу username…", idleText);
+    }
+  }
+
   function switchMode(mode) {
     activeMode = mode;
     document.querySelectorAll(".mode-tab").forEach((tab) => {
@@ -306,19 +282,13 @@
       toast("Максимальная длина должна быть не меньше минимальной.", true);
       return;
     }
-    const generated = generateNames(
-      $("search-seed").value,
-      10,
-      $("search-mode").value,
+    runFinder({
+      seed: $("search-seed").value,
+      mode: $("search-mode").value,
       minLength,
       maxLength,
-    );
-    if (!generated.length) {
-      toast("Не получилось сгенерировать имена. Измени слово или длину.", true);
-      return;
-    }
-    toast("Сгенерировано " + generated.length + " вариантов. Запускаю проверку…");
-    runCheck(generated, $("find-button"), "Найти варианты ✦");
+      maxCandidates: Number($("search-count").value || 15),
+    }, $("find-button"), "Найти username ✦");
   });
 
   document.querySelectorAll(".mode-tab").forEach((tab) => {
