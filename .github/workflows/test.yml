@@ -32,7 +32,9 @@ jobs:
           node --check web/app.js
           node --check functions/_shared/username-utils.js
           node --check functions/_shared/username-checker.js
+          node --check functions/_shared/username-search.js
           node --check functions/api/check.js
+          node --check functions/api/search.js
           node --check functions/api/username-bot.js
       - name: Run username checker tests
         run: npm test
