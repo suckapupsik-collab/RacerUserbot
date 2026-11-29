@@ -69,3 +69,22 @@ test("letter generation truncates long seeds to the selected maximum", () => {
   assert.equal(names.length, 6);
   assert.ok(names.every((name) => name.length >= 5 && name.length <= 12 && isValidUsername(name)));
 });
+
+test("automatic search candidate batches support up to twenty generated names", () => {
+  const names = generateCandidates("Racer", 20, {
+    mode: "balanced",
+    minLength: 5,
+    maxLength: 12,
+  });
+  assert.equal(names.length, 20);
+  assert.equal(new Set(names.map((name) => name.toLowerCase())).size, 20);
+  assert.ok(names.every((name) => name.length >= 5 && name.length <= 12 && isValidUsername(name)));
+});
+
+test("automatic search generation accepts an empty seed", () => {
+  for (const mode of ["balanced", "short", "letters", "numbers", "words"]) {
+    const names = generateCandidates("", 10, { mode, minLength: 5, maxLength: mode === "short" ? 7 : 12 });
+    assert.equal(names.length, 10);
+    assert.ok(names.every(isValidUsername));
+  }
+});
