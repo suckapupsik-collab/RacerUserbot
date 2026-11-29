@@ -72,7 +72,9 @@ export function generateCandidates(seed = "", limit = 10, options = {}) {
     let candidate = "";
 
     if (mode === "short") {
-      const length = Math.max(5, Math.min(7, minLength + randomInt(Math.max(1, Math.min(3, maxLength - minLength + 1)))));
+      const low = Math.max(5, Math.min(minLength, maxLength));
+      const high = Math.max(low, Math.min(7, maxLength));
+      const length = low + randomInt(Math.max(1, high - low + 1));
       candidate = randomString(letters, 1) + randomString(lettersAndDigits, length - 1);
     } else if (mode === "numbers") {
       const room = Math.max(2, maxLength - root.length);
@@ -80,7 +82,8 @@ export function generateCandidates(seed = "", limit = 10, options = {}) {
       candidate = root.slice(0, maxLength - suffixLength) + randomString("0123456789", suffixLength);
     } else if (mode === "letters") {
       const room = Math.max(1, maxLength - root.length);
-      candidate = root + randomString(letters, Math.max(1, Math.min(room, randomInt(room) + 1)));
+      const suffixLength = Math.max(1, Math.min(room, randomInt(room) + 1));
+      candidate = root.slice(0, maxLength - suffixLength) + randomString(letters, suffixLength);
     } else {
       const room = Math.max(2, maxLength - root.length);
       const suffixLength = Math.max(2, Math.min(room, 2 + randomInt(Math.max(1, room - 1))));
