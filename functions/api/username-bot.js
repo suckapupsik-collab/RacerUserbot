@@ -1,17 +1,14 @@
-import { TelegramClient } from "teleproto";
-import { StringSession } from "teleproto/sessions";
+import { checkUsername } from "../_shared/username-checker.js";
 import {
   MAX_USERNAMES_PER_REQUEST,
-  classifyTelegramError,
   generateCandidates,
-  isValidUsername,
   parseUsernames,
 } from "../_shared/username-utils.js";
 
 const START_KEYBOARD = {
   inline_keyboard: [
     [{ text: "🔎 Проверить username", callback_data: "check_prompt" }],
-    [{ text: "🎲 Найти свободные", callback_data: "generate" }],
+    [{ text: "🎯 Найти свободные", callback_data: "generate" }],
     [{ text: "ℹ️ Помощь", callback_data: "help" }],
   ],
 };
@@ -23,14 +20,14 @@ function escapeHtml(value) {
 }
 
 async function botApi(env, method, payload) {
-  const response = await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/${method}`, {
+  const response = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/" + method, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || !body.ok) {
-    throw new Error(`Telegram Bot API ${method} failed (${response.status})`);
+    throw new Error("Telegram Bot API " + method + " failed (" + response.status + ")");
   }
   return body.result;
 }
@@ -46,96 +43,49 @@ async function sendMessage(env, chatId, text, replyMarkup) {
 }
 
 function isConfigured(env) {
-  return Boolean(
-    env.TG_BOT_TOKEN &&
-    Number.isInteger(Number(env.TG_API_ID)) && Number(env.TG_API_ID) > 0 &&
-    env.TG_API_HASH &&
-    env.TG_WEBHOOK_SECRET
-  );
+  return Boolean(env?.TG_BOT_TOKEN);
 }
 
 function resultLine(item) {
-  const username = `@${escapeHtml(item.username)}`;
+  const username = "@" + escapeHtml(item.username);
   switch (item.status) {
-    case "free":
-      return `🟢 <b>Возможно свободен:</b> ${username}`;
+    case "available":
+      return "🟢 <b>Вероятно свободен:</b> " + username;
     case "occupied":
-      return `🔴 <b>Занят:</b> ${username}`;
+      return "🔴 <b>Занят:</b> " + username;
     case "collectible":
-      return `🟣 <b>Коллекционный / Fragment:</b> ${username}`;
+      return "🟣 <b>Fragment / коллекционный:</b> " + username;
     case "invalid":
-      return `⚠️ <b>Некорректный:</b> ${username}`;
-    case "rate_limited":
-      return `⏳ <b>Лимит Telegram:</b> ${username}`;
+      return "⚠️ <b>Некорректный:</b> " + username;
     default:
-      return `⚪ <b>Не удалось подтвердить:</b> ${username}`;
+      return "⚪ <b>Нужно перепроверить:</b> " + username;
   }
 }
 
 async function checkBatch(env, usernames) {
   const results = [];
-  let client;
-  let stoppedByLimit = false;
-
-  try {
-    client = new TelegramClient(
-      new StringSession(""),
-      Number(env.TG_API_ID),
-      env.TG_API_HASH,
-      { connectionRetries: 1 },
-    );
-    await client.start({ botAuthToken: env.TG_BOT_TOKEN });
-
-    for (const username of usernames) {
-      if (!isValidUsername(username)) {
-        results.push({ username, status: "invalid" });
-        continue;
-      }
-
-      try {
-        await client.api.contacts.resolveUsername({ username });
-        results.push({ username, status: "occupied" });
-      } catch (error) {
-        const classified = classifyTelegramError(error);
-        results.push({ username, ...classified });
-        if (classified.status === "rate_limited") {
-          stoppedByLimit = true;
-          break;
-        }
-      }
-    }
-  } catch (error) {
-    console.error("Username check connection failed:", String(error?.message || error).slice(0, 180));
-    return usernames.map((username) => ({ username, status: "unknown" }));
-  } finally {
-    if (client) {
-      try { await client.disconnect(); } catch { /* socket may already be closed */ }
-    }
-  }
-
-  if (stoppedByLimit) {
-    const completed = new Set(results.map((item) => item.username.toLowerCase()));
-    for (const username of usernames) {
-      if (!completed.has(username.toLowerCase())) results.push({ username, status: "unknown" });
-    }
+  for (const username of usernames) {
+    results.push(await checkUsername(username, env));
   }
   return results;
 }
 
 async function sendCheckResults(env, chatId, usernames, wasTruncated = false) {
   const results = await checkBatch(env, usernames);
-  const freeCount = results.filter((item) => item.status === "free").length;
-  const occupiedCount = results.filter((item) => item.status === "occupied").length;
+  const availableCount = results.filter((item) => item.status === "available").length;
+  const occupiedCount = results.filter((item) => item.status === "occupied" || item.status === "collectible").length;
   const lines = results.map(resultLine);
-  let message = `🔍 <b>Результаты проверки</b>\nСвободных: ${freeCount} · занятых: ${occupiedCount}\n\n${lines.join("\n")}`;
+  let message = "🔍 <b>Результаты проверки</b>\n" +
+    "Вероятно свободных: " + availableCount + " · занятых: " + occupiedCount +
+    "\n\n" + lines.join("\n");
 
-  if (wasTruncated) message += `\n\n⚠️ Проверены только первые ${MAX_USERNAMES_PER_REQUEST} имён.`;
-  if (results.some((item) => item.status === "rate_limited")) {
-    const wait = results.find((item) => item.retryAfter)?.retryAfter;
-    message += `\n\nTelegram включил ограничение запросов${wait ? ` — повтори через ${wait} сек.` : ". Попробуй позже."}`;
+  if (wasTruncated) {
+    message += "\n\n⚠️ Проверены только первые " + MAX_USERNAMES_PER_REQUEST + " имён.";
   }
 
-  message += "\n\n<i>«Возможно свободен» означает, что Telegram не нашёл владельца при этой проверке. Это не гарантия регистрации: статус может измениться, а отдельные имена могут иметь ограничения.</i>";
+  message += "\n\n<i>Проверяются публичные страницы Telegram, зеркало telegram.me, предпросмотр каналов и Fragment. " +
+    "Если настроен токен бота, добавляется getChat для публичных групп/каналов. Это предварительная проверка, а не гарантия регистрации.</i>";
+
   await sendMessage(env, chatId, message, START_KEYBOARD);
 }
 
@@ -151,8 +101,8 @@ async function processMessage(env, message) {
     await sendMessage(
       env,
       chatId,
-      "Привет! Я <b>RacerUserbot</b> — ищу свободные Telegram username.\n\n" +
-      "Отправь список имён, используй /check или нажми «Найти свободные», чтобы сгенерировать варианты.",
+      "Привет! Я <b>RacerUserbot</b> — поиск редких Telegram username.\n\n" +
+        "Отправь список имён, используй /check или нажми «Найти свободные», чтобы сгенерировать и проверить варианты.",
       START_KEYBOARD,
     );
     return;
@@ -162,17 +112,24 @@ async function processMessage(env, message) {
     await sendMessage(
       env,
       chatId,
-      "<b>Команды</b>\n/check name1 name2 — проверить список\n/generate [слово] — сгенерировать и проверить варианты\n\n" +
-      `За один запрос проверяется до ${MAX_USERNAMES_PER_REQUEST} имён. Можно также отправить имена через пробел или с новой строки.`,
+      "<b>Команды</b>\n" +
+        "/check name1 name2 — проверить список\n" +
+        "/generate [слово] — сгенерировать и проверить варианты\n\n" +
+        "Можно отправить имена обычным сообщением, разделяя пробелами, запятыми или новыми строками. " +
+        "За один запрос проверяется до " + MAX_USERNAMES_PER_REQUEST + " имён.",
       START_KEYBOARD,
     );
     return;
   }
 
-  if (normalizedCommand === "/generate" || normalizedCommand === "/search") {
+  if (normalizedCommand === "/generate" || normalizedCommand === "/search" || normalizedCommand === "/find") {
     const seed = args[0] || "";
-    const generated = generateCandidates(seed, 6);
-    await sendMessage(env, chatId, `🎲 Сгенерировал ${generated.length} вариантов. Проверяю…`);
+    const generated = generateCandidates(seed, MAX_USERNAMES_PER_REQUEST);
+    if (!generated.length) {
+      await sendMessage(env, chatId, "Не получилось создать подходящие варианты. Попробуй другое слово.", START_KEYBOARD);
+      return;
+    }
+    await sendMessage(env, chatId, "🎯 Создал " + generated.length + " вариантов. Проверяю несколько источников…");
     await sendCheckResults(env, chatId, generated);
     return;
   }
@@ -183,7 +140,7 @@ async function processMessage(env, message) {
       await sendMessage(env, chatId, "Отправь /check @username или список имён через пробел / с новой строки.", START_KEYBOARD);
       return;
     }
-    await sendMessage(env, chatId, `Проверяю ${parsed.usernames.length} имён…`);
+    await sendMessage(env, chatId, "Проверяю " + parsed.usernames.length + " имён…");
     await sendCheckResults(env, chatId, parsed.usernames, parsed.truncated);
     return;
   }
@@ -193,7 +150,7 @@ async function processMessage(env, message) {
     await sendMessage(env, chatId, "Не нашёл username. Отправь /help, чтобы посмотреть команды.", START_KEYBOARD);
     return;
   }
-  await sendMessage(env, chatId, `Проверяю ${parsed.usernames.length} имён…`);
+  await sendMessage(env, chatId, "Проверяю " + parsed.usernames.length + " имён…");
   await sendCheckResults(env, chatId, parsed.usernames, parsed.truncated);
 }
 
@@ -203,12 +160,12 @@ async function processCallback(env, callback) {
   await botApi(env, "answerCallbackQuery", { callback_query_id: callback.id });
 
   if (callback.data === "check_prompt") {
-    await sendMessage(env, chatId, "Отправь один username или список (каждый с новой строки). Максимум 10 за запрос.");
+    await sendMessage(env, chatId, "Отправь один username или список (каждый с новой строки). Максимум " + MAX_USERNAMES_PER_REQUEST + " за запрос.");
     return;
   }
   if (callback.data === "generate") {
-    const generated = generateCandidates("", 6);
-    await sendMessage(env, chatId, `🎲 Сгенерировал ${generated.length} вариантов. Проверяю…`);
+    const generated = generateCandidates("", MAX_USERNAMES_PER_REQUEST);
+    await sendMessage(env, chatId, "🎯 Создал варианты. Проверяю…");
     await sendCheckResults(env, chatId, generated);
     return;
   }
@@ -225,21 +182,38 @@ async function handleUpdate(update, env) {
   }
 }
 
+async function expectedWebhookSecret(env) {
+  const bytes = new TextEncoder().encode(env.TG_BOT_TOKEN);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 export async function onRequestGet({ env }) {
   return Response.json({
     ok: true,
-    service: "RacerUserbot Telegram username bot",
+    service: "RacerUserbot Telegram username search bot",
     configured: isConfigured(env),
+    checker: ["t.me", "telegram.me", "t.me/s", "Fragment", "Bot API getChat (when bot token exists)"],
+    requiresMtproto: false,
   });
 }
 
 export async function onRequestPost(context) {
   const { request, env } = context;
   if (!isConfigured(env)) {
-    return new Response("Bot secrets are not configured", { status: 503 });
+    return new Response("Set only TG_BOT_TOKEN in Cloudflare Secrets to activate the Telegram bot.", { status: 503 });
   }
+
   const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
-  if (!suppliedSecret || suppliedSecret !== env.TG_WEBHOOK_SECRET) {
+  const expectedSecret = await expectedWebhookSecret(env);
+  if (!safeEqual(suppliedSecret, expectedSecret)) {
     return new Response("Forbidden", { status: 403 });
   }
 
