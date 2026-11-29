@@ -1,1 +1,2 @@
 RacerUserbot website source is deployed from the web/ directory by Cloudflare Pages. Username availability remains unknown unless a supported checker is configured.
+The Telegram username checker is implemented by the Pages Function at /api/username-bot and uses the pinned teleproto dependency.
