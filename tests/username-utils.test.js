@@ -57,3 +57,15 @@ test("supports numbers and letters generation modes", () => {
   assert.ok(numbers.every(isValidUsername));
   assert.ok(letters.every(isValidUsername));
 });
+
+test("short generation respects a minimum length above seven", () => {
+  const names = generateCandidates("", 6, { mode: "short", minLength: 8, maxLength: 12 });
+  assert.equal(names.length, 6);
+  assert.ok(names.every((name) => name.length >= 8 && name.length <= 12 && isValidUsername(name)));
+});
+
+test("letter generation truncates long seeds to the selected maximum", () => {
+  const names = generateCandidates("averylongusernamebase", 6, { mode: "letters", minLength: 5, maxLength: 12 });
+  assert.equal(names.length, 6);
+  assert.ok(names.every((name) => name.length >= 5 && name.length <= 12 && isValidUsername(name)));
+});
