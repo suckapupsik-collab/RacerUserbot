@@ -1,14 +1,14 @@
-import { checkUsername } from "../_shared/username-checker.js";
-import {
-  MAX_USERNAMES_PER_REQUEST,
-  generateCandidates,
-  parseUsernames,
-} from "../_shared/username-utils.js";
+import { searchUsernames } from "../_shared/username-search.js";
 
+const MINI_APP_URL = "https://raceruserbot.pages.dev/";
 const START_KEYBOARD = {
   inline_keyboard: [
-    [{ text: "🔎 Проверить username", callback_data: "check_prompt" }],
-    [{ text: "🎯 Найти свободные", callback_data: "generate" }],
+    [{ text: "🔎 Автопоиск username", callback_data: "find|balanced" }],
+    [
+      { text: "⚡ Короткие", callback_data: "find|short" },
+      { text: "🔢 С цифрами", callback_data: "find|numbers" },
+    ],
+    [{ text: "📱 Открыть Mini App", web_app: { url: MINI_APP_URL } }],
     [{ text: "ℹ️ Помощь", callback_data: "help" }],
   ],
 };
@@ -50,43 +50,51 @@ function resultLine(item) {
   const username = "@" + escapeHtml(item.username);
   switch (item.status) {
     case "available":
-      return "🟢 <b>Вероятно свободен:</b> " + username;
+      return "🟢 <b>Возможно свободен:</b> " + username;
     case "occupied":
       return "🔴 <b>Занят:</b> " + username;
     case "collectible":
-      return "🟣 <b>Fragment / коллекционный:</b> " + username;
-    case "invalid":
-      return "⚠️ <b>Некорректный:</b> " + username;
+      return "🟣 <b>Коллекционный:</b> " + username;
     default:
       return "⚪ <b>Нужно перепроверить:</b> " + username;
   }
 }
 
-async function checkBatch(env, usernames) {
-  const results = [];
-  for (let index = 0; index < usernames.length; index += 5) {
-    const batch = usernames.slice(index, index + 5);
-    results.push(...await Promise.all(batch.map((username) => checkUsername(username, env))));
+async function runSearch(env, chatId, seed = "", mode = "balanced") {
+  await sendMessage(
+    env,
+    chatId,
+    "🔎 <b>Запускаю автопоиск</b>\nСам подбираю варианты и сверяю их с Telegram и Fragment. Это может занять несколько секунд…",
+  );
+
+  const data = await searchUsernames(env, {
+    seed,
+    mode,
+    minLength: 5,
+    maxLength: mode === "short" ? 7 : 12,
+    maxCandidates: 15,
+  });
+
+  const available = data.results.filter((item) => item.status === "available");
+  const display = available.length
+    ? available
+    : data.results.filter((item) => item.status !== "occupied").slice(0, 7);
+  const lines = display.length
+    ? display.map(resultLine).join("\n")
+    : data.results.slice(0, 7).map(resultLine).join("\n");
+
+  let message = "🎯 <b>Автопоиск завершён</b>\n" +
+    "Проверено кандидатов: <b>" + data.candidatesScanned + "</b>\n" +
+    "Возможно свободны: <b>" + data.summary.available + "</b> · заняты: <b>" +
+    data.summary.occupied + "</b> · неизвестно: <b>" + data.summary.unknown + "</b>";
+
+  if (available.length) {
+    message += "\n\n" + lines;
+  } else {
+    message += "\n\nПока не найдено кандидатов со статусом «возможно свободен». Вот варианты, которые стоит перепроверить:\n" + lines;
   }
-  return results;
-}
 
-async function sendCheckResults(env, chatId, usernames, wasTruncated = false) {
-  const results = await checkBatch(env, usernames);
-  const availableCount = results.filter((item) => item.status === "available").length;
-  const occupiedCount = results.filter((item) => item.status === "occupied" || item.status === "collectible").length;
-  const lines = results.map(resultLine);
-  let message = "🔍 <b>Результаты проверки</b>\n" +
-    "Вероятно свободных: " + availableCount + " · занятых: " + occupiedCount +
-    "\n\n" + lines.join("\n");
-
-  if (wasTruncated) {
-    message += "\n\n⚠️ Проверены только первые " + MAX_USERNAMES_PER_REQUEST + " имён.";
-  }
-
-  message += "\n\n<i>Проверяются публичные страницы Telegram, зеркало telegram.me, предпросмотр каналов и Fragment. " +
-    "Если настроен токен бота, добавляется getChat для публичных групп/каналов. Это предварительная проверка, а не гарантия регистрации.</i>";
-
+  message += "\n\n<i>Это автоматический поиск по сгенерированным вариантам. «Возможно свободен» не является гарантией регистрации: Telegram может резервировать имена.</i>";
   await sendMessage(env, chatId, message, START_KEYBOARD);
 }
 
@@ -102,8 +110,7 @@ async function processMessage(env, message) {
     await sendMessage(
       env,
       chatId,
-      "Привет! Я <b>RacerUserbot</b> — поиск редких Telegram username.\n\n" +
-        "Отправь список имён, используй /check или нажми «Найти свободные», чтобы сгенерировать и проверить варианты.",
+      "Привет! Я <b>RacerUserbot</b>. Я сам подбираю Telegram username и проверяю кандидатов — готовый список имён вводить не нужно.\n\nНажми «Автопоиск username» для случайного поиска. Можно также отправить слово-основу, например <code>racer</code>, или использовать <code>/search racer</code>.",
       START_KEYBOARD,
     );
     return;
@@ -113,65 +120,49 @@ async function processMessage(env, message) {
     await sendMessage(
       env,
       chatId,
-      "<b>Команды</b>\n" +
-        "/check name1 name2 — проверить список\n" +
-        "/generate [слово] — сгенерировать и проверить варианты\n\n" +
-        "Можно отправить имена обычным сообщением, разделяя пробелами, запятыми или новыми строками. " +
-        "За один запрос проверяется до " + MAX_USERNAMES_PER_REQUEST + " имён.",
+      "<b>Автоматический поиск username</b>\n" +
+        "/search — найти случайные варианты\n" +
+        "/search racer — подобрать имена на основе слова racer\n" +
+        "/short — искать короткие 5–7 символьные варианты\n" +
+        "/help — помощь\n\n" +
+        "Можно отправить обычное слово — я использую его как основу для генерации, а не проверяю его как готовый username. Mini App открывается кнопкой ниже.",
       START_KEYBOARD,
     );
     return;
   }
 
-  if (normalizedCommand === "/generate" || normalizedCommand === "/search" || normalizedCommand === "/find") {
-    const seed = args[0] || "";
-    const generated = generateCandidates(seed, MAX_USERNAMES_PER_REQUEST);
-    if (!generated.length) {
-      await sendMessage(env, chatId, "Не получилось создать подходящие варианты. Попробуй другое слово.", START_KEYBOARD);
-      return;
-    }
-    await sendMessage(env, chatId, "🎯 Создал " + generated.length + " вариантов. Проверяю несколько источников…");
-    await sendCheckResults(env, chatId, generated);
+  if (normalizedCommand === "/short") {
+    await runSearch(env, chatId, args.join(" "), "short");
     return;
   }
 
-  if (normalizedCommand === "/check") {
-    const parsed = parseUsernames(args.join(" "));
-    if (!parsed.usernames.length) {
-      await sendMessage(env, chatId, "Отправь /check @username или список имён через пробел / с новой строки.", START_KEYBOARD);
-      return;
-    }
-    await sendMessage(env, chatId, "Проверяю " + parsed.usernames.length + " имён…");
-    await sendCheckResults(env, chatId, parsed.usernames, parsed.truncated);
+  if (normalizedCommand === "/search" || normalizedCommand === "/find" || normalizedCommand === "/generate") {
+    await runSearch(env, chatId, args.join(" "), "balanced");
     return;
   }
 
-  const parsed = parseUsernames(text);
-  if (!parsed.usernames.length) {
-    await sendMessage(env, chatId, "Не нашёл username. Отправь /help, чтобы посмотреть команды.", START_KEYBOARD);
+  if (text.startsWith("/")) {
+    await sendMessage(env, chatId, "Неизвестная команда. Используй /search [слово], /short или кнопку автопоиска.", START_KEYBOARD);
     return;
   }
-  await sendMessage(env, chatId, "Проверяю " + parsed.usernames.length + " имён…");
-  await sendCheckResults(env, chatId, parsed.usernames, parsed.truncated);
+
+  // Plain text is an optional generation seed, never a list of usernames to check.
+  await runSearch(env, chatId, text.slice(0, 80), "balanced");
 }
 
 async function processCallback(env, callback) {
   const chatId = callback?.message?.chat?.id;
   if (!chatId) return;
-  await botApi(env, "answerCallbackQuery", { callback_query_id: callback.id });
 
-  if (callback.data === "check_prompt") {
-    await sendMessage(env, chatId, "Отправь один username или список (каждый с новой строки). Максимум " + MAX_USERNAMES_PER_REQUEST + " за запрос.");
-    return;
-  }
-  if (callback.data === "generate") {
-    const generated = generateCandidates("", MAX_USERNAMES_PER_REQUEST);
-    await sendMessage(env, chatId, "🎯 Создал варианты. Проверяю…");
-    await sendCheckResults(env, chatId, generated);
-    return;
-  }
+  await botApi(env, "answerCallbackQuery", { callback_query_id: callback.id });
   if (callback.data === "help") {
-    await sendMessage(env, chatId, "Команды: /check username1 username2 · /generate [слово]. Можно прислать список username обычным сообщением.", START_KEYBOARD);
+    await sendMessage(env, chatId, "Нажми «Автопоиск username». Бот сам сгенерирует имена и проверит их. Чтобы задать основу, отправь слово или команду /search racer.", START_KEYBOARD);
+    return;
+  }
+
+  if (callback.data?.startsWith("find|")) {
+    const mode = callback.data.split("|")[1];
+    await runSearch(env, chatId, "", mode);
   }
 }
 
@@ -199,10 +190,12 @@ function safeEqual(a, b) {
 export async function onRequestGet({ env }) {
   return Response.json({
     ok: true,
-    service: "RacerUserbot Telegram username search bot",
+    service: "RacerUserbot automatic Telegram username search bot",
     configured: isConfigured(env),
     checker: ["t.me", "telegram.me", "t.me/s", "Fragment", "Bot API getChat (when bot token exists)"],
     requiresMtproto: false,
+    miniApp: MINI_APP_URL,
+    mode: "automatic_candidate_generation_and_check",
   });
 }
 
