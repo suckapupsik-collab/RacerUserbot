@@ -21,7 +21,7 @@ export async function onRequestGet() {
       mode: "balanced",
       minLength: 5,
       maxLength: 12,
-      maxCandidates: 15,
+      maxCandidates: 8,
     },
   });
 }
