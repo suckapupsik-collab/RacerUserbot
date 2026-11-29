@@ -64,8 +64,9 @@ function resultLine(item) {
 
 async function checkBatch(env, usernames) {
   const results = [];
-  for (const username of usernames) {
-    results.push(await checkUsername(username, env));
+  for (let index = 0; index < usernames.length; index += 5) {
+    const batch = usernames.slice(index, index + 5);
+    results.push(...await Promise.all(batch.map((username) => checkUsername(username, env))));
   }
   return results;
 }
