@@ -1,7 +1,7 @@
 import { checkUsername } from "./username-checker.js";
 import { generateCandidates } from "./username-utils.js";
 
-const MAX_SCAN = 20;
+const MAX_SCAN = 8;
 const BATCH_SIZE = 5;
 const VALID_MODES = new Set(["balanced", "short", "letters", "numbers", "words"]);
 
@@ -19,7 +19,7 @@ export async function searchUsernames(env = {}, input = {}) {
     throw new Error("Максимальная длина должна быть не меньше минимальной.");
   }
 
-  const maxCandidates = boundedInteger(input.maxCandidates, 15, 5, MAX_SCAN);
+  const maxCandidates = boundedInteger(input.maxCandidates, 8, 5, MAX_SCAN);
   const seed = String(input.seed || "").trim().slice(0, 80);
   const candidates = generateCandidates(seed, maxCandidates, {
     mode,
