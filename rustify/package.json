@@ -1,0 +1,1 @@
+{"name":"rustify","version":"0.1.0","private":true,"scripts":{"build":"mkdir -p dist && cp index.html dist/index.html"}}
