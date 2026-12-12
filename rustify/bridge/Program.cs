@@ -253,6 +253,7 @@ app.MapGet("/api/state", () => Results.Json(new
     markers = mapMarkers,
     team = teamInfo,
     chat = teamChat,
+    camera = new { active = cameraController is not null, cameraId = activeCameraId, ready = cameraPng is not null },
     devices = devices.Select(x => new
     {
         id = x.Key,
