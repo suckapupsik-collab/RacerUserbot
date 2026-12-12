@@ -226,4 +226,4 @@ function startBridgePolling() {
     if (!document.hidden) bridgePollOnce();
   }, 5000);
 }
-startBridgePolling();
+document.addEventListener("DOMContentLoaded", startBridgePolling, { once: true });
