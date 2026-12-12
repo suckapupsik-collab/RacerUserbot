@@ -30,7 +30,11 @@ var pairingPath = Path.Combine(dataDir, "server-pairing.json");
 var authTokenPath = Path.Combine(dataDir, "companion-auth.txt");
 
 RustPlus? rust = null;
-RustPlusFcm? fcm = null;\nCameraController? cameraController = null;\nCameraRenderer? cameraRenderer = null;\nbyte[]? cameraPng = null;\nstring activeCameraId = "";
+RustPlusFcm? fcm = null;
+CameraController? cameraController = null;
+CameraRenderer? cameraRenderer = null;
+byte[]? cameraPng = null;
+string activeCameraId = "";
 object? serverInfo = null;
 object? serverTime = null;
 object? serverMap = null;
