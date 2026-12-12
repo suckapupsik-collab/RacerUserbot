@@ -1,6 +1,7 @@
 // RUSTIFY live Rust+ client.
 // Credentials remain in memory only; never saved to localStorage or sent to RUSTIFY servers.
 let rustSocket = null;
+let rustPollTimer = null;
 let rustRoot = null;
 let rustTypes = null;
 let rustSeq = 0;
@@ -71,12 +72,18 @@ async function connectRustPlus() {
       setRustStatus("Подключено к Rust+ Relay");
       rustToast("Rust+ соединение установлено");
       requestRustSnapshot();
+      if (rustPollTimer) clearInterval(rustPollTimer);
+      rustPollTimer = setInterval(function () {
+        if (rustSocket && rustSocket.readyState === WebSocket.OPEN) requestRustLiveRefresh();
+      }, 30000);
     };
     rustSocket.onerror = function () {
       setRustStatus("Ошибка WebSocket — проверь токен и Server ID");
       rustToast("Не удалось подключиться к Rust+ Relay");
     };
     rustSocket.onclose = function (event) {
+      if (rustPollTimer) clearInterval(rustPollTimer);
+      rustPollTimer = null;
       setRustStatus(event.code === 1000 ? "Отключено" : "Соединение закрыто (" + event.code + ")");
       if (event.code === 1008) rustToast("Facepunch отклонил авторизацию. Проверь auth token.");
     };
@@ -88,6 +95,8 @@ async function connectRustPlus() {
   }
 }
 function disconnectRustPlus() {
+  if (rustPollTimer) clearInterval(rustPollTimer);
+  rustPollTimer = null;
   if (rustSocket) {
     rustSocket.onclose = null;
     rustSocket.close(1000, "User disconnected");
@@ -120,6 +129,16 @@ function requestRustSnapshot() {
     setTimeout(function () {
       if (rustSocket && rustSocket.readyState === WebSocket.OPEN) {
         try { sendRustRequest(request); } catch (error) { rustToast(error.message); }
+      }
+    }, index * 450);
+  });
+}
+function requestRustLiveRefresh() {
+  const requests = [{ getInfo: {} }, { getTime: {} }, { getMapMarkers: {} }, { getTeamInfo: {} }];
+  requests.forEach(function (request, index) {
+    setTimeout(function () {
+      if (rustSocket && rustSocket.readyState === WebSocket.OPEN) {
+        try { sendRustRequest(request); } catch (error) { console.warn(error); }
       }
     }, index * 450);
   });
