@@ -4,7 +4,9 @@ on:
   push:
     branches: [rustify]
     paths:
-      - "rustify/bridge/**"\n      - "rustify/rustify-bridge.js"\n      - "rustify/rustplus-client.js"
+      - "rustify/bridge/**"
+      - "rustify/rustify-bridge.js"
+      - "rustify/rustplus-client.js"
       - ".github/workflows/rustify-bridge.yml"
   workflow_dispatch:
 
@@ -18,7 +20,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check dashboard JavaScript\n        run: |\n          node --check rustify/rustify-bridge.js\n          node --check rustify/rustplus-client.js\n\n      - name: Setup .NET 10
+      - name: Check dashboard JavaScript
+        run: |
+          node --check rustify/rustify-bridge.js
+          node --check rustify/rustplus-client.js
+
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
