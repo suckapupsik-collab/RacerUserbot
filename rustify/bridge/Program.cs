@@ -3,7 +3,7 @@ using System.Text.Json;
 using RustPlusApi;
 using RustPlusApi.Fcm;
 using RustPlusApi.Fcm.Data;
-using RustPlusApi.Fcm.Registration;
+using RustPlusApi.Fcm.Registration;\nusing RustPlusApi.Camera;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:8765");
@@ -29,7 +29,7 @@ var pairingPath = Path.Combine(dataDir, "server-pairing.json");
 var authTokenPath = Path.Combine(dataDir, "companion-auth.txt");
 
 RustPlus? rust = null;
-RustPlusFcm? fcm = null;
+RustPlusFcm? fcm = null;\nCameraController? cameraController = null;\nCameraRenderer? cameraRenderer = null;\nbyte[]? cameraPng = null;\nstring activeCameraId = "";
 object? serverInfo = null;
 object? serverTime = null;
 object? serverMap = null;
@@ -289,6 +289,63 @@ app.MapPost("/api/team/chat", async (ChatRequest request, CancellationToken ct) 
         : Results.BadRequest(new { error = result.Error?.Message ?? "Не удалось отправить сообщение" });
 });
 
+app.MapPost("/api/camera/start", async (CameraStartRequest request, CancellationToken ct) =>
+{
+    if (rust is null) return Results.Conflict(new { error = "Rust+ не подключён" });
+    if (string.IsNullOrWhiteSpace(request.CameraId) || request.CameraId.Length > 64)
+        return Results.BadRequest(new { error = "Укажи код CCTV камеры из Computer Station" });
+
+    if (cameraController is not null) await cameraController.DisposeAsync();
+    cameraPng = null;
+    var response = await CameraController.SubscribeAsync(rust, request.CameraId.Trim(), cancellationToken: ct);
+    if (!response.IsSuccess || response.Data is null)
+        return Results.BadRequest(new { error = response.Error?.Message ?? "Не удалось подключиться к камере" });
+
+    cameraController = response.Data;
+    activeCameraId = request.CameraId.Trim();
+    var renderer = new CameraRenderer(cameraController.Info.Width, cameraController.Info.Height);
+    cameraRenderer = renderer;
+    cameraController.OnFrameReceived += (_, frame) =>
+    {
+        try
+        {
+            renderer.AddRays(frame);
+            cameraPng = renderer.Render();
+        }
+        catch (Exception ex) { AddEvent("camera-warning", ex.Message); }
+    };
+
+    return Results.Ok(new
+    {
+        cameraId = activeCameraId,
+        width = cameraController.Info.Width,
+        height = cameraController.Info.Height,
+        isPtz = cameraController.IsPtzCamera,
+        isTurret = cameraController.IsAutoTurret,
+        isDrone = cameraController.IsDrone
+    });
+});
+
+app.MapGet("/api/camera/status", () => Results.Json(new
+{
+    active = cameraController is not null,
+    cameraId = activeCameraId,
+    ready = cameraPng is not null
+}));
+
+app.MapGet("/api/camera/frame", () =>
+    cameraPng is null ? Results.NoContent() : Results.File(cameraPng, "image/png"));
+
+app.MapPost("/api/camera/stop", async () =>
+{
+    if (cameraController is not null) await cameraController.DisposeAsync();
+    cameraController = null;
+    cameraRenderer = null;
+    cameraPng = null;
+    activeCameraId = "";
+    return Results.Ok(new { stopped = true });
+});
+
 app.MapPost("/api/disconnect", async () =>
 {
     if (rust is not null)
@@ -353,11 +410,11 @@ app.Lifetime.ApplicationStopping.Register(() =>
     pairingCts?.Cancel();
     fcm?.Disconnect();
     fcm?.Dispose();
-    rust?.Dispose();
+    rust?.Dispose();\n    if (cameraController is not null) _ = cameraController.DisposeAsync();
 });
 
 app.Run();
 
-record SwitchRequest(bool Value);
+record CameraStartRequest(string CameraId);\nrecord SwitchRequest(bool Value);
 record ChatRequest(string Message);
 record PairingRecord(string ServerId, ulong PlayerId, int PlayerToken);
