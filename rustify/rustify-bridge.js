@@ -176,8 +176,9 @@ async function bridgePollOnce() {
   const typing = document.activeElement &&
     ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
   const stateChanged = statusText !== bridgeLastStatusText || connected !== bridgeLastConnected;
+  const livePage = ["home", "map", "monitor", "devices", "team", "cameras"].includes(active);
   if (!typing && typeof render === "function" &&
-      (connected || (active === "settings" && stateChanged))) {
+      ((connected && livePage) || (active === "settings" && stateChanged))) {
     render();
   }
   bridgeLastStatusText = statusText;
