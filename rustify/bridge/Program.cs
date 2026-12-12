@@ -23,6 +23,7 @@ var dataDir = Path.Combine(
 Directory.CreateDirectory(dataDir);
 var credentialsPath = Path.Combine(dataDir, "rustplus.config.json");
 var pairingPath = Path.Combine(dataDir, "server-pairing.json");
+var authTokenPath = Path.Combine(dataDir, "companion-auth.txt");
 
 var gate = new SemaphoreSlim(1, 1);
 RustPlus? rust = null;
@@ -68,10 +69,10 @@ async Task RefreshAsync(CancellationToken ct = default)
     lastUpdate = DateTimeOffset.UtcNow;
 }
 
-async Task ConnectPairingAsync(ServerPairing pairing, CancellationToken ct)
+async Task ConnectPairingAsync(ServerPairing pairing, string authToken, CancellationToken ct)
 {
     if (rust is not null) await rust.DisconnectAsync();
-    var saved = new PairingRecord(pairing.Ip, pairing.Port, pairing.PlayerId, pairing.PlayerToken);
+    var saved = new PairingRecord(pairing.ServerId.ToString(), authToken, pairing.PlayerId, pairing.PlayerToken);
     await File.WriteAllTextAsync(pairingPath, JsonSerializer.Serialize(saved), ct);
     rust = new RustPlus(new RustPlusConnection(
         pairing.Ip, pairing.Port, pairing.PlayerId, pairing.PlayerToken,
@@ -85,7 +86,7 @@ async Task ConnectPairingAsync(ServerPairing pairing, CancellationToken ct)
     AddEvent("connected", "Rust+ сервер подключён");
 }
 
-async Task StartFcmAsync(FcmCredentials credentials, CancellationToken ct)
+async Task StartFcmAsync(dynamic credentials, CancellationToken ct)
 {
     fcm?.Disconnect();
     fcm?.Dispose();
@@ -139,7 +140,7 @@ app.MapPost("/api/pairing/start", async (CancellationToken ct) =>
             await StartFcmAsync(credentials, token);
             using var listener = new PairingListener(credentials);
             var pairing = await listener.WaitForServerPairingAsync(token);
-            await ConnectPairingAsync(pairing, token);
+            await ConnectPairingAsync(pairing, steamLogin.Token, token);
         }
         catch (OperationCanceledException) { status = "Регистрация отменена"; }
         catch (Exception ex) { lastError = ex.Message; status = "Ошибка подключения"; AddEvent("error", ex.Message); }
@@ -195,7 +196,7 @@ app.MapPost("/api/disconnect", async () =>
 });
 
 // Resume an already paired server on startup without asking for tokens again.
-if (File.Exists(credentialsPath) && File.Exists(pairingPath))
+if (File.Exists(credentialsPath) && File.Exists(pairingPath) && File.Exists(authTokenPath))
 {
     _ = Task.Run(async () =>
     {
@@ -234,4 +235,4 @@ app.Run();
 
 record SwitchRequest(bool Value);
 record ChatRequest(string Message);
-record PairingRecord(string Ip, int Port, ulong PlayerId, ulong PlayerToken);
+record PairingRecord(string ServerId, string AuthToken, ulong PlayerId, ulong PlayerToken);
