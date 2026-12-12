@@ -78,7 +78,7 @@ async Task ConnectPairingAsync(Guid serverId, ulong playerId, ulong playerToken,
         pairing.Ip, pairing.Port, pairing.PlayerId, pairing.PlayerToken,
         UseFacepunchProxy: false));
     await rust.ConnectAsync(ct);
-    rust.OnTeamChatReceived += (_, e) => AddEvent("team-chat", e.Message?.Message ?? "Новое сообщение команды");
+    rust.OnTeamChatReceived += (_, _) => AddEvent("team-chat", "Новое сообщение команды");
     rust.OnTeamChanged += (_, _) => AddEvent("team", "Состав команды изменился");
     rust.OnEntityChanged += (_, e) => AddEvent("entity", $"Изменилось устройство #{e.Id}");
     await RefreshAsync(ct);
@@ -140,7 +140,7 @@ app.MapPost("/api/pairing/start", async (CancellationToken ct) =>
             await StartFcmAsync(credentials, token);
             using var listener = new PairingListener(credentials);
             var pairing = await listener.WaitForServerPairingAsync(token);
-            await ConnectPairingAsync(pairing.ServerId, pairing.PlayerId, pairing.PlayerToken, steamLogin.Token, token);
+            await ConnectPairingAsync(pairing.ServerId, pairing.PlayerId, pairing.PlayerToken, steamLogin.Token, token);\n            await StartFcmAsync(credentials, token);
         }
         catch (OperationCanceledException) { status = "Регистрация отменена"; }
         catch (Exception ex) { lastError = ex.Message; status = "Ошибка подключения"; AddEvent("error", ex.Message); }
