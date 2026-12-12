@@ -162,9 +162,26 @@ function afterRenderBridge() {
     content.appendChild(bridgePanel("CCTV", '<p>Сервер подключён. Следующий этап — автоматическое обнаружение и вывод CCTV потоков через RustPlusApi.Camera.</p>'));
   }
 }
+let bridgeLastStatusText = "";
+let bridgeLastConnected = false;
 async function bridgePollOnce() {
   await bridgeLoad();
-  if (typeof render === "function") render();
+  const statusText = bridgeStatus?.status || "Bridge не запущен";
+  const connected = !!bridgeStatus?.connected;
+  const sideStatus = document.getElementById("serverStatus");
+  if (sideStatus) sideStatus.textContent = statusText;
+  const topTag = document.querySelector(".tag");
+  if (topTag) topTag.textContent = connected ? "● LIVE RUST+" : "● BRIDGE OFFLINE";
+
+  const typing = document.activeElement &&
+    ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
+  const stateChanged = statusText !== bridgeLastStatusText || connected !== bridgeLastConnected;
+  if (!typing && typeof render === "function" &&
+      (connected || (active === "settings" && stateChanged))) {
+    render();
+  }
+  bridgeLastStatusText = statusText;
+  bridgeLastConnected = connected;
 }
 function startBridgePolling() {
   if (bridgePoll) clearInterval(bridgePoll);
