@@ -5,13 +5,13 @@ Local Rust+ companion service for the Cloudflare Pages dashboard. It performs na
 ## Requirements
 
 - Windows 10/11 x64
-- .NET 10 SDK
+- .NET 10 SDK for source mode; the standalone Windows build does not require the SDK
 - Google Chrome or Chromium
 - Rust+ enabled on the Rust server
 
 ## Start
 
-Run `start.bat`. The bridge listens only on `http://127.0.0.1:8765`.
+Run `start.bat`. The bridge listens only on `http://127.0.0.1:8765`. The standalone artifact includes a self-contained executable.
 
 Open RUSTIFY, go to Settings and click **Начать подключение**. The registration flow opens Steam sign-in in Chrome. Complete sign-in there. Then open Rust in-game, open the Rust+ menu and choose **Pair with Server**. RUSTIFY receives the pairing notification automatically.
 
@@ -27,8 +27,12 @@ They are not stored in the website, browser localStorage, source control, or a r
 - Server map and map markers
 - Team roster and team chat
 - Smart Switch, Smart Alarm and Storage Monitor pairing notifications
-- Smart Alarm triggers
-- Smart Switch controls and device state snapshots
+- Smart Alarm triggers and Smart Switch control
+- Live CCTV ray-stream rendering using RustPlusApi.Camera
+
+## CCTV codes
+
+CCTV codes are configured by the player in the in-game Computer Station. The Rust+ API does not provide a complete list of those user-defined codes. Enter the exact, case-sensitive code in the RUSTIFY Cameras section; after that, the Bridge manages the live camera subscription and rendering.
 
 ## Security
 
@@ -43,5 +47,4 @@ They are not stored in the website, browser localStorage, source control, or a r
 
 - The PC and Bridge must remain running for live monitoring.
 - Server pairing and pairing each smart device still require in-game confirmation.
-- CCTV rendering and advanced camera controls are the next integration stage.
 - RustPlusApi is an unofficial reverse-engineered implementation and can need updates when Facepunch changes the protocol.
