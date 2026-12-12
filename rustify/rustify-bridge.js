@@ -3,7 +3,8 @@ const RUSTIFY_BRIDGE = "http://127.0.0.1:8765";
 let bridgeStatus = null;
 let bridgeState = null;
 let bridgeBusy = false;
-let bridgePoll = null;\nlet bridgeCameraTimer = null;
+let bridgePoll = null;
+let bridgeCameraTimer = null;
 
 async function bridgeApi(path, options = {}) {
   const response = await fetch(RUSTIFY_BRIDGE + path, {
