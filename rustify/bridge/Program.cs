@@ -82,6 +82,15 @@ async Task RefreshAsync(CancellationToken ct = default)
 
 async Task ConnectPairingAsync(Guid serverId, ulong playerId, int playerToken, string authToken, CancellationToken ct)
 {
+    if (cameraController is not null)
+    {
+        await cameraController.DisposeAsync();
+        cameraController = null;
+        cameraRenderer = null;
+        cameraPng = null;
+        activeCameraId = "";
+    }
+
     if (rust is not null)
     {
         await rust.DisconnectAsync();
@@ -349,6 +358,12 @@ app.MapPost("/api/camera/stop", async () =>
 
 app.MapPost("/api/disconnect", async () =>
 {
+    if (cameraController is not null) await cameraController.DisposeAsync();
+    cameraController = null;
+    cameraRenderer = null;
+    cameraPng = null;
+    activeCameraId = "";
+
     if (rust is not null)
     {
         await rust.DisconnectAsync();
@@ -411,11 +426,13 @@ app.Lifetime.ApplicationStopping.Register(() =>
     pairingCts?.Cancel();
     fcm?.Disconnect();
     fcm?.Dispose();
-    rust?.Dispose();\n    if (cameraController is not null) _ = cameraController.DisposeAsync();
+    rust?.Dispose();
+    if (cameraController is not null) _ = cameraController.DisposeAsync();
 });
 
 app.Run();
 
-record CameraStartRequest(string CameraId);\nrecord SwitchRequest(bool Value);
+record CameraStartRequest(string CameraId);
+record SwitchRequest(bool Value);
 record ChatRequest(string Message);
 record PairingRecord(string ServerId, ulong PlayerId, int PlayerToken);
