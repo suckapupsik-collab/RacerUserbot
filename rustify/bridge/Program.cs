@@ -70,7 +70,7 @@ async Task RefreshAsync(CancellationToken ct = default)
     lastUpdate = DateTimeOffset.UtcNow;
 }
 
-async Task ConnectPairingAsync(Guid serverId, ulong playerId, ulong playerToken, string authToken, CancellationToken ct)
+async Task ConnectPairingAsync(Guid serverId, ulong playerId, int playerToken, string authToken, CancellationToken ct)
 {
     if (rust is not null) await rust.DisconnectAsync();
     var saved = new PairingRecord(serverId.ToString(), playerId, playerToken);
@@ -236,4 +236,4 @@ app.Run();
 
 record SwitchRequest(bool Value);
 record ChatRequest(string Message);
-record PairingRecord(string ServerId, ulong PlayerId, ulong PlayerToken);
+record PairingRecord(string ServerId, ulong PlayerId, int PlayerToken);
