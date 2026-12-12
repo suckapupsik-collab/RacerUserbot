@@ -1,0 +1,46 @@
+name: Build RUSTIFY Bridge
+
+on:
+  push:
+    branches: [rustify]
+    paths:
+      - "rustify/bridge/**"
+      - ".github/workflows/rustify-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        working-directory: rustify/bridge
+        run: dotnet restore RustifyBridge.csproj
+
+      - name: Publish self-contained Windows app
+        working-directory: rustify/bridge
+        run: dotnet publish RustifyBridge.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true -o ../../artifacts/RUSTIFY-Bridge
+
+      - name: Include launcher and instructions
+        shell: pwsh
+        run: |
+          Copy-Item rustify/bridge/start.bat artifacts/RUSTIFY-Bridge/start.bat
+          Copy-Item rustify/bridge/README.md artifacts/RUSTIFY-Bridge/README.txt
+
+      - name: Upload Bridge
+        uses: actions/upload-artifact@v4
+        with:
+          name: RUSTIFY-Bridge-Windows-x64
+          path: artifacts/RUSTIFY-Bridge/
+          if-no-files-found: error
+          retention-days: 30
