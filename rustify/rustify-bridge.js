@@ -102,6 +102,10 @@ function afterRenderBridge() {
   if (legacy) legacy.style.display = "none";
 
   const connected = !!bridgeStatus?.connected;
+  const sideStatus = document.getElementById("serverStatus");
+  if (sideStatus) sideStatus.textContent = bridgeStatus?.status || "Bridge не запущен";
+  const topTag = document.querySelector(".tag");
+  if (topTag) topTag.textContent = connected ? "● LIVE RUST+" : "● BRIDGE OFFLINE";
   const statusText = bridgeStatus?.status || "Проверяю локальный Bridge…";
   const error = bridgeStatus?.lastError ? '<p style="color:#ff9b80">' + bridgeEsc(bridgeStatus.lastError) + '</p>' : "";
 
