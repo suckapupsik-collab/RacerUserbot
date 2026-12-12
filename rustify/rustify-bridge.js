@@ -3,7 +3,7 @@ const RUSTIFY_BRIDGE = "http://127.0.0.1:8765";
 let bridgeStatus = null;
 let bridgeState = null;
 let bridgeBusy = false;
-let bridgePoll = null;
+let bridgePoll = null;\nlet bridgeCameraTimer = null;
 
 async function bridgeApi(path, options = {}) {
   const response = await fetch(RUSTIFY_BRIDGE + path, {
@@ -79,6 +79,32 @@ async function bridgeStop() {
 async function bridgeRefresh() {
   try { await bridgeApi("/api/refresh", { method: "POST" }); await bridgeLoad(); render(); }
   catch (e) { toast(e.message); }
+}
+async function bridgeStartCamera() {
+  const input = document.getElementById("bridgeCameraId");
+  const cameraId = input?.value.trim();
+  if (!cameraId) { toast("Введи код камеры из Computer Station"); return; }
+  try {
+    await bridgeApi("/api/camera/start", { method: "POST", body: JSON.stringify({ cameraId }) });
+    await bridgeLoad(); render(); toast("Подписка на CCTV запущена");
+  } catch (e) { toast(e.message); }
+}
+async function bridgeStopCamera() {
+  try {
+    await bridgeApi("/api/camera/stop", { method: "POST" });
+    if (bridgeCameraTimer) clearInterval(bridgeCameraTimer);
+    bridgeCameraTimer = null;
+    await bridgeLoad(); render();
+  } catch (e) { toast(e.message); }
+}
+function bridgeStartCameraFrames() {
+  if (bridgeCameraTimer) clearInterval(bridgeCameraTimer);
+  const update = () => {
+    const img = document.getElementById("bridgeCameraFrame");
+    if (img) img.src = RUSTIFY_BRIDGE + "/api/camera/frame?t=" + Date.now();
+  };
+  update();
+  bridgeCameraTimer = setInterval(update, 900);
 }
 function bridgeMapImage(map) {
   if (!map || typeof map !== "object") return "";
@@ -159,7 +185,15 @@ function afterRenderBridge() {
       '<div class="row"><input id="bridgeChatInput" placeholder="Сообщение команде"><button class="btn" onclick="bridgeSendChat()">Отправить</button></div>'));
   }
   if (active === "cameras") {
-    content.appendChild(bridgePanel("CCTV", '<p>Сервер подключён. Следующий этап — автоматическое обнаружение и вывод CCTV потоков через RustPlusApi.Camera.</p>'));
+    const camera = bridgeState.camera || {};
+    const cameraPanel = bridgePanel("Живая CCTV камера",
+      '<p>Введи код, который задан для камеры в Computer Station. Rust+ не публикует список пользовательских CCTV-кодов, поэтому сам сервер не может выдать их автоматически.</p>' +
+      '<div class="row"><input id="bridgeCameraId" placeholder="Например: CAM01" value="' + bridgeEsc(camera.cameraId || "") + '">' +
+      '<button class="btn" onclick="bridgeStartCamera()">Открыть</button><button class="action" onclick="bridgeStopCamera()">Закрыть</button></div>' +
+      (camera.active ? '<p>Камера: ' + bridgeEsc(camera.cameraId) + ' · поток подключён</p><img id="bridgeCameraFrame" alt="Rust CCTV stream" style="width:100%;max-height:520px;object-fit:contain;background:#090d10;border-radius:8px">' : '<div class="empty">Выбери код CCTV камеры для запуска потока</div>'));
+    content.appendChild(cameraPanel);
+    if (camera.active) bridgeStartCameraFrames();
+    else if (bridgeCameraTimer) { clearInterval(bridgeCameraTimer); bridgeCameraTimer = null; }
   }
 }
 let bridgeLastStatusText = "";
