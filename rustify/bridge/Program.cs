@@ -3,7 +3,8 @@ using System.Text.Json;
 using RustPlusApi;
 using RustPlusApi.Fcm;
 using RustPlusApi.Fcm.Data;
-using RustPlusApi.Fcm.Registration;\nusing RustPlusApi.Camera;
+using RustPlusApi.Fcm.Registration;
+using RustPlusApi.Camera;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:8765");
