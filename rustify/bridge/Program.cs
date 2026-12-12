@@ -38,6 +38,7 @@ string status = "Ожидает подключения";
 string lastError = "";
 DateTimeOffset? lastUpdate = null;
 var devices = new ConcurrentDictionary<ulong, string>();
+var deviceStates = new ConcurrentDictionary<ulong, object>();
 var events = new ConcurrentQueue<object>();
 CancellationTokenSource? pairingCts = null;
 Task? pairingTask = null;
@@ -72,7 +73,7 @@ async Task RefreshAsync(CancellationToken ct = default)
 async Task ConnectPairingAsync(Guid serverId, ulong playerId, ulong playerToken, string authToken, CancellationToken ct)
 {
     if (rust is not null) await rust.DisconnectAsync();
-    var saved = new PairingRecord(serverId.ToString(), authToken, playerId, playerToken);
+    var saved = new PairingRecord(serverId.ToString(), playerId, playerToken);
     await File.WriteAllTextAsync(pairingPath, JsonSerializer.Serialize(saved), ct);
     rust = new RustPlus(new RustPlusConnection(
         pairing.Ip, pairing.Port, pairing.PlayerId, pairing.PlayerToken,
@@ -86,22 +87,22 @@ async Task ConnectPairingAsync(Guid serverId, ulong playerId, ulong playerToken,
     AddEvent("connected", "Rust+ сервер подключён");
 }
 
-async Task StartFcmAsync(dynamic credentials, CancellationToken ct)
+async Task RegisterDeviceAsync(ulong id, string kind)\n{\n    devices[id] = kind;\n    if (rust is null) return;\n    try\n    {\n        if (kind == "Storage Monitor")\n        {\n            var result = await rust.GetStorageMonitorInfoAsync(id);\n            if (result.IsSuccess && result.Data is not null) deviceStates[id] = result.Data;\n        }\n        else\n        {\n            var result = await rust.GetSmartDeviceInfoAsync(id);\n            if (result.IsSuccess && result.Data is not null) deviceStates[id] = result.Data;\n        }\n    }\n    catch (Exception ex) { AddEvent("warning", $"Устройство #{id}: {ex.Message}"); }\n}\n\nasync Task StartFcmAsync(dynamic credentials, CancellationToken ct)
 {
     fcm?.Disconnect();
     fcm?.Dispose();
     fcm = new RustPlusFcm(credentials);
     fcm.OnSmartSwitchPairing += (_, e) =>
     {
-        if (e.Data is ulong id) { devices[id] = "Smart Switch"; AddEvent("device", $"Найден Smart Switch #{id}"); }
+        if (e.Data is ulong id) { _ = RegisterDeviceAsync(id, "Smart Switch"); AddEvent("device", $"Найден Smart Switch #{id}"); }
     };
     fcm.OnSmartAlarmPairing += (_, e) =>
     {
-        if (e.Data is ulong id) { devices[id] = "Smart Alarm"; AddEvent("device", $"Найден Smart Alarm #{id}"); }
+        if (e.Data is ulong id) { _ = RegisterDeviceAsync(id, "Smart Alarm"); AddEvent("device", $"Найден Smart Alarm #{id}"); }
     };
     fcm.OnStorageMonitorPairing += (_, e) =>
     {
-        if (e.Data is ulong id) { devices[id] = "Storage Monitor"; AddEvent("device", $"Найден Storage Monitor #{id}"); }
+        if (e.Data is ulong id) { _ = RegisterDeviceAsync(id, "Storage Monitor"); AddEvent("device", $"Найден Storage Monitor #{id}"); }
     };
     fcm.OnAlarmTriggered += (_, alarm) =>
         AddEvent("alarm", alarm?.Title ?? "Сработала Smart Alarm");
@@ -124,7 +125,7 @@ app.MapPost("/api/pairing/start", async (CancellationToken ct) =>
     if (pairingTask is { IsCompleted: false })
         return Results.Conflict(new { error = "Регистрация уже выполняется" });
     pairingCts?.Cancel();
-    pairingCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    pairingCts = new CancellationTokenSource();
     var token = pairingCts.Token;
     pairingTask = Task.Run(async () =>
     {
@@ -158,7 +159,7 @@ app.MapGet("/api/state", () => Results.Json(new
 {
     status, connected = rust is not null, server = serverInfo, time = serverTime,
     map = serverMap, markers = mapMarkers, team = teamInfo, chat = teamChat,
-    devices = devices.Select(x => new { id = x.Key, type = x.Value }),
+    devices = devices.Select(x => new { id = x.Key, type = x.Value, state = deviceStates.TryGetValue(x.Key, out var state) ? state : null }),
     events = events.ToArray(), lastUpdate, lastError
 }));
 
@@ -235,4 +236,4 @@ app.Run();
 
 record SwitchRequest(bool Value);
 record ChatRequest(string Message);
-record PairingRecord(string ServerId, string AuthToken, ulong PlayerId, ulong PlayerToken);
+record PairingRecord(string ServerId, ulong PlayerId, ulong PlayerToken);
