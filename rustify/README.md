@@ -1,29 +1,40 @@
 # RUSTIFY
 
-Independent Rust companion dashboard.
+Independent Rust companion dashboard hosted on Cloudflare Pages.
 
-## Current implementation
-- Responsive RustInfo-inspired dashboard.
-- Browser-side Rust+ Companion Relay connection.
-- Reads server info, in-game time, map image, map markers, team roster and team chat.
-- Smart Switch on/off requests by entity ID.
-- Local map markers, player watchlist and team notes.
-- Pairing credentials are kept in page memory only and are not written to localStorage or sent to a RUSTIFY backend.
+## Automatic Rust+ integration
 
-## Rust+ connection requirements
-The browser client needs:
-- Server ID from the in-game pairing notification.
-- Player ID (Steam64).
-- Player Token from the pairing notification.
-- Rust+ Auth Token obtained by signing into Rust+ with Steam.
+The website uses the local **RUSTIFY Bridge** in `rustify/bridge/` for the live Rust+ connection. The bridge is a .NET 10 app running on the player's PC; it is required because the browser-only version cannot perform native FCM registration, keep push notifications alive reliably, or acquire the complete Rust+ credentials flow.
 
-The auth token is a secret and typically expires after about 14 days. Never share it in chat or commit it to source control. The WebSocket connection is opened directly to Facepunch's companion relay from the user's browser; it remains active only while the page is open.
+### What is automated after first authorization
+- Steam sign-in through the native Rust+ registration flow.
+- Server pairing notification capture after the player selects **Rust+ → Pair with Server** in game.
+- Automatic server reconnection on later Bridge launches.
+- Server info, online count, queue, in-game time and map.
+- Full map image and map markers.
+- Team roster and team chat.
+- Automatic discovery of Smart Switch, Smart Alarm and Storage Monitor IDs from FCM pairing notifications.
+- Smart-device state registration, Smart Switch control and alarm notifications.
+- Automatic refresh every 20 seconds; website polls the local Bridge every 5 seconds.
 
-## Current limitations
-- Pairing/auth-token acquisition is not automated yet.
-- CCTV live video is not implemented.
-- Long-running background monitoring is not available while the browser is closed.
-- Credentials are intentionally not persisted; reconnect after reloading the page.
-- Rust+ is an unofficial, undocumented protocol and may change.
+## Start the Bridge
 
-Protocol schema adapted from liamcottle/rustplus.js (MIT). RUSTIFY is independent and not affiliated with Facepunch Studios.
+1. Install .NET 10 SDK and Google Chrome/Chromium.
+2. Run `rustify/bridge/start.bat`.
+3. Open https://rustify-companion.pages.dev and go to Settings.
+4. Click **Начать подключение**, complete Steam sign-in in the Chrome window.
+5. In Rust, open Rust+ and select **Pair with Server** once.
+
+The Bridge stores FCM credentials and the companion auth token only under the current Windows user's `%LOCALAPPDATA%\RUSTIFY\Bridge` folder. No Steam password, FCM token, player token or companion auth token is uploaded to Cloudflare Pages, GitHub or RUSTIFY servers.
+
+## Architecture and limitations
+
+- Cloudflare Pages serves the static dashboard.
+- The Bridge listens only on `127.0.0.1:8765`; it is not exposed to the LAN.
+- The PC and Bridge must remain running for live monitoring.
+- The companion auth token expires after about 14 days; if Facepunch rejects it, repeat Steam sign-in.
+- Pairing a server and pairing each smart device still require the corresponding in-game Rust+ confirmation.
+- CCTV rendering and camera control are the next integration stage.
+- Rust+ protocol is unofficial/reverse-engineered and can change.
+
+Protocol implementation uses the MIT-licensed RustPlusApi project. RUSTIFY is independent and is not affiliated with Facepunch Studios.
