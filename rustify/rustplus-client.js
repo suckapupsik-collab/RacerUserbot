@@ -164,6 +164,22 @@ function updateRustPill() {
 }
 function afterRenderRust() {
   if (active === "settings") {
+    if (!document.getElementById("rustConnectionPanel")) {
+      const panel = document.createElement("div");
+      panel.className = "panel";
+      panel.id = "rustConnectionPanel";
+      panel.style.marginTop = "13px";
+      panel.innerHTML = '<h3>Подключение Rust+ через Facepunch Relay</h3>' +
+        '<div class="listrow"><div>Состояние соединения<small id="rustConnectionStatus">Отключено</small></div><span class="pill" id="rustConnectionPill">OFFLINE</span></div>' +
+        '<label class="field">Server ID (из pairing notification)<input id="rustServerId" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></label>' +
+        '<label class="field">Steam ID / Player ID<input id="rustPlayerId" autocomplete="off" inputmode="numeric" placeholder="7656119..."></label>' +
+        '<label class="field">Player Token<input id="rustPlayerToken" autocomplete="off" inputmode="numeric" placeholder="Числовой playerToken"></label>' +
+        '<label class="field">Rust+ Auth Token<input id="rustAuthToken" type="password" autocomplete="off" placeholder="Rust+ auth token (примерно 14 дней)"></label>' +
+        '<div class="row"><button class="btn" onclick="connectRustPlus()">Подключить сервер</button><button class="action" onclick="disconnectRustPlus()">Отключить</button></div>' +
+        '<p style="font-size:10px;color:var(--muted)">Данные остаются в памяти вкладки и не сохраняются на сервере или в localStorage. Не вводи пароль Steam. Подключение работает, пока вкладка открыта.</p>' +
+        '<p style="font-size:10px"><a href="https://wiki.facepunch.com/rust/rust-companion-server" target="_blank" rel="noopener" style="color:var(--a2)">Официальная справка Facepunch</a></p>';
+      document.getElementById("content").appendChild(panel);
+    }
     if (rustCfg) {
       document.getElementById("rustServerId").value = rustCfg.serverId;
       document.getElementById("rustPlayerId").value = rustCfg.playerId;
