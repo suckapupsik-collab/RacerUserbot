@@ -69,10 +69,10 @@ async Task RefreshAsync(CancellationToken ct = default)
     lastUpdate = DateTimeOffset.UtcNow;
 }
 
-async Task ConnectPairingAsync(ServerPairing pairing, string authToken, CancellationToken ct)
+async Task ConnectPairingAsync(Guid serverId, ulong playerId, ulong playerToken, string authToken, CancellationToken ct)
 {
     if (rust is not null) await rust.DisconnectAsync();
-    var saved = new PairingRecord(pairing.ServerId.ToString(), authToken, pairing.PlayerId, pairing.PlayerToken);
+    var saved = new PairingRecord(serverId.ToString(), authToken, playerId, playerToken);
     await File.WriteAllTextAsync(pairingPath, JsonSerializer.Serialize(saved), ct);
     rust = new RustPlus(new RustPlusConnection(
         pairing.Ip, pairing.Port, pairing.PlayerId, pairing.PlayerToken,
@@ -140,7 +140,7 @@ app.MapPost("/api/pairing/start", async (CancellationToken ct) =>
             await StartFcmAsync(credentials, token);
             using var listener = new PairingListener(credentials);
             var pairing = await listener.WaitForServerPairingAsync(token);
-            await ConnectPairingAsync(pairing, steamLogin.Token, token);
+            await ConnectPairingAsync(pairing.ServerId, pairing.PlayerId, pairing.PlayerToken, steamLogin.Token, token);
         }
         catch (OperationCanceledException) { status = "Регистрация отменена"; }
         catch (Exception ex) { lastError = ex.Message; status = "Ошибка подключения"; AddEvent("error", ex.Message); }
