@@ -10,5 +10,6 @@
     <PackageReference Include="RustPlusApi.Fcm" Version="2.0.0-beta.11" />
     <PackageReference Include="RustPlusApi.Fcm.Registration" Version="2.0.0-beta.11" />
     <PackageReference Include="RustPlusApi.Camera" Version="2.0.0-beta.11" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1" />
   </ItemGroup>
 </Project>
