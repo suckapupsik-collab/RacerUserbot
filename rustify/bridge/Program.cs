@@ -13,8 +13,42 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
         .AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
+
+string lastRemoteIdentity = "";
 app.Use(async (context, next) =>
 {
+    var origin = context.Request.Headers.Origin.ToString();
+    var allowedOrigin = string.IsNullOrEmpty(origin) ||
+        origin == "https://rustify-companion.pages.dev" ||
+        origin == "http://localhost:8765" ||
+        origin == "http://127.0.0.1:8765";
+
+    if (!allowedOrigin)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { error = "Origin запрещён политикой безопасности RUSTIFY" });
+        return;
+    }
+
+    var remoteRequested = context.Request.Headers["X-Rustify-Remote"] == "1";
+    if (remoteRequested && !HttpMethods.IsOptions(context.Request.Method))
+    {
+        // Tailscale Serve strips caller-supplied identity headers and injects
+        // the authenticated tailnet identity on proxied requests.
+        var identity = context.Request.Headers["Tailscale-User-Login"].ToString();
+        if (string.IsNullOrWhiteSpace(identity))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsJsonAsync(new { error = "Нет подтверждённой Tailscale identity. Открой RUSTIFY через приватный Tailscale Serve." });
+            return;
+        }
+        if (identity != lastRemoteIdentity)
+        {
+            lastRemoteIdentity = identity;
+            AddEvent("remote-access", "Доступ по Tailscale: " + identity);
+        }
+    }
+
     if (context.Request.Headers.ContainsKey("Access-Control-Request-Private-Network"))
         context.Response.Headers["Access-Control-Allow-Private-Network"] = "true";
     await next();
@@ -183,11 +217,23 @@ async Task StartFcmAsync(Credentials credentials, CancellationToken ct)
     await fcm.ConnectAsync(ct);
 }
 
+app.MapGet("/api/health", () => Results.Json(new
+{
+    app = "RUSTIFY Bridge",
+    version = "0.4.0",
+    api = "RustPlusApi",
+    secureRemote = "Tailscale Serve",
+    localOnlyOrigin = true,
+    connected = rust is not null,
+    now = DateTimeOffset.UtcNow
+}));
+
 app.MapGet("/api/status", () => Results.Json(new
 {
     status,
     connected = rust is not null,
     pairing = pairingTask is { IsCompleted: false },
+    remoteAccess = new { enabled = true, lastIdentity = lastRemoteIdentity, mode = "Tailscale Serve · private tailnet" },
     lastError,
     lastUpdate,
     server = serverInfo
