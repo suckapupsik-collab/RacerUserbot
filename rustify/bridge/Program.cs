@@ -13,6 +13,7 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
         .AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
+var events = new ConcurrentQueue<object>();
 
 string lastRemoteIdentity = "";
 app.Use(async (context, next) =>
@@ -80,7 +81,6 @@ string lastError = "";
 DateTimeOffset? lastUpdate = null;
 var devices = new ConcurrentDictionary<ulong, string>();
 var deviceStates = new ConcurrentDictionary<ulong, object>();
-var events = new ConcurrentQueue<object>();
 CancellationTokenSource? pairingCts = null;
 Task? pairingTask = null;
 PairingRecord? currentPairing = null;
