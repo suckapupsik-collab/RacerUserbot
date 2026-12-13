@@ -83,6 +83,9 @@ var deviceStates = new ConcurrentDictionary<ulong, object>();
 var events = new ConcurrentQueue<object>();
 CancellationTokenSource? pairingCts = null;
 Task? pairingTask = null;
+PairingRecord? currentPairing = null;
+string? currentAuthToken = null;
+var reconnectGate = new SemaphoreSlim(1, 1);
 
 void AddEvent(string kind, string message)
 {
@@ -136,6 +139,8 @@ async Task ConnectPairingAsync(Guid serverId, ulong playerId, int playerToken, s
     }
 
     var saved = new PairingRecord(serverId.ToString(), playerId, playerToken);
+    currentPairing = saved;
+    currentAuthToken = authToken;
     await File.WriteAllTextAsync(pairingPath, JsonSerializer.Serialize(saved), ct);
     await File.WriteAllTextAsync(authTokenPath, authToken, ct);
 
@@ -149,6 +154,7 @@ async Task ConnectPairingAsync(Guid serverId, ulong playerId, int playerToken, s
     await RefreshAsync(ct);
     var name = serverInfo?.GetType().GetProperty("Name")?.GetValue(serverInfo)?.ToString() ?? "Rust сервер";
     status = "Подключено · " + name;
+    lastError = "";
     AddEvent("connected", "Rust+ сервер подключён");
 }
 
@@ -467,7 +473,36 @@ _ = Task.Run(async () =>
         catch (Exception ex)
         {
             lastError = ex.Message;
-            status = "Проблема соединения";
+            status = "Проблема соединения · пробую переподключиться";
+            AddEvent("reconnect", "Потеряно соединение Rust+: " + ex.Message);
+
+            if (currentPairing is not null && !string.IsNullOrWhiteSpace(currentAuthToken))
+            {
+                try
+                {
+                    await reconnectGate.WaitAsync();
+                    try
+                    {
+                        if (rust is null || status.StartsWith("Проблема соединения", StringComparison.Ordinal))
+                        {
+                            status = "Переподключение к Rust+…";
+                            await ConnectPairingAsync(
+                                Guid.Parse(currentPairing.ServerId),
+                                currentPairing.PlayerId,
+                                currentPairing.PlayerToken,
+                                currentAuthToken!,
+                                CancellationToken.None);
+                        }
+                    }
+                    finally { reconnectGate.Release(); }
+                }
+                catch (Exception reconnectError)
+                {
+                    lastError = reconnectError.Message;
+                    status = "Не удалось переподключиться · повтор через 20 секунд";
+                    AddEvent("reconnect-error", reconnectError.Message);
+                }
+            }
         }
     }
 });
