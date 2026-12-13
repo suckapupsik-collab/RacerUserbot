@@ -1,4 +1,4 @@
-# RUSTIFY Bridge
+# RUSTIFY Bridge 0.4.0
 
 Local Rust+ companion service for the Cloudflare Pages dashboard. It performs native Steam/Rust+ registration, listens for pairing notifications, maintains the Rust+ connection, and exposes a loopback-only API to the website.
 
@@ -8,43 +8,61 @@ Local Rust+ companion service for the Cloudflare Pages dashboard. It performs na
 - .NET 10 SDK for source mode; the standalone Windows build does not require the SDK
 - Google Chrome or Chromium
 - Rust+ enabled on the Rust server
+- Tailscale on both PC and remote phone/PC (only if remote access is wanted)
 
 ## Start
 
-Run `start.bat`. The bridge listens only on `http://127.0.0.1:8765`. The standalone artifact includes a self-contained executable.
+Run `start.bat`. It attempts to configure **Tailscale Serve** on port 8765 if Tailscale is installed, then starts the Bridge. The API itself listens only on `127.0.0.1:8765`.
+
+Tailscale Serve is private to your tailnet. The launcher does not use Funnel. Keep the Tailscale tailnet limited to devices and people you trust. Never expose port 8765 with router port forwarding or a public tunnel.
+
+## Connect from a phone or another PC
+
+1. Install Tailscale on the Rust PC and the remote device.
+2. Sign in to the same Tailscale account on both.
+3. Start `start.bat` on the Rust PC.
+4. On the Rust PC, run `tailscale serve status` and copy the HTTPS address ending in `.ts.net`.
+5. Open RUSTIFY on the remote device → Settings.
+6. Paste the address into **Protected access from phone / another PC**, then save.
+7. Keep Tailscale connected on both devices.
+
+The dashboard sends `X-Rustify-Remote: 1` for remote requests. The Bridge requires a `Tailscale-User-Login` identity header for those requests. Tailscale Serve adds the authenticated identity and removes caller-supplied versions of these identity headers. The Bridge also restricts browser Origin to the RUSTIFY production site.
+
+If the endpoint is not set, the dashboard uses local `127.0.0.1` mode.
+
+## Rust+ registration
 
 Open RUSTIFY, go to Settings and click **Начать подключение**. The registration flow opens Steam sign-in in Chrome. Complete sign-in there. Then open Rust in-game, open the Rust+ menu and choose **Pair with Server**. RUSTIFY receives the pairing notification automatically.
 
-After the first successful pairing, credentials and pairing values are stored under:
+Credentials and pairing values are stored under:
 
 `%LOCALAPPDATA%\RUSTIFY\Bridge\`
 
 They are not stored in the website, browser localStorage, source control, or a remote RUSTIFY server. The Bridge attempts to reconnect on later launches.
 
-## Automatic discovery
+## API surface
 
-- Server name, online count, queue, map, in-game time and wipe metadata
-- Server map and map markers
-- Team roster and team chat
-- Smart Switch, Smart Alarm and Storage Monitor pairing notifications
-- Smart Alarm triggers and Smart Switch control
-- Live CCTV ray-stream rendering using RustPlusApi.Camera
-
-## CCTV codes
-
-CCTV codes are configured by the player in the in-game Computer Station. The Rust+ API does not provide a complete list of those user-defined codes. Enter the exact, case-sensitive code in the RUSTIFY Cameras section; after that, the Bridge manages the live camera subscription and rendering.
+- `GET /api/health` — Bridge/API version and health
+- `GET /api/status` — connection and remote access status
+- `GET /api/state` — server, map, markers, team, chat, devices and events
+- `POST /api/refresh` — refresh server snapshot
+- `POST /api/devices/{id}/switch` — control a paired Smart Switch
+- `POST /api/team/chat` — send team chat
+- `POST /api/camera/start`, `/api/camera/frame`, `/api/camera/stop` — CCTV stream
 
 ## Security
 
-- HTTP listener binds to loopback only; it is not exposed to the LAN.
-- CORS is restricted to the RUSTIFY production origin and localhost.
-- Do not expose port 8765 through port forwarding or a tunnel.
+- The API binds to loopback only.
+- Browser Origin is restricted to the production RUSTIFY site and local loopback origins.
+- Remote requests marked by the dashboard require a Tailscale identity header.
+- Tailscale Serve only exposes the service inside your private tailnet; no public Funnel.
+- Do not expose port 8765 through port forwarding or another public tunnel.
 - Steam password and Steam Guard codes are entered only in the Chrome/Steam flow.
 - The local config contains long-lived FCM credentials and the companion auth token. Keep your Windows account private; never commit these files to GitHub.
-- The companion auth token expires after about 14 days. Repeat Steam sign-in if Facepunch rejects it.
 
 ## Limitations
 
 - The PC and Bridge must remain running for live monitoring.
 - Server pairing and pairing each smart device still require in-game confirmation.
-- RustPlusApi is an unofficial reverse-engineered implementation and can need updates when Facepunch changes the protocol.
+- CCTV codes are configured by the player in the in-game Computer Station; enter the exact code once in RUSTIFY.
+- Rust+ protocol is reverse-engineered and may change.
