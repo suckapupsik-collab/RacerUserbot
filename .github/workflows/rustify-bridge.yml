@@ -10,6 +10,10 @@ on:
       - ".github/workflows/rustify-bridge.yml"
   workflow_dispatch:
 
+concurrency:
+  group: rustify-bridge-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
