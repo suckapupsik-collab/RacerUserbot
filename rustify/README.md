@@ -29,3 +29,8 @@ Anonymous visitors cannot access a player's private Rust+ map, live team positio
 The public site intentionally does not ship or require the optional Windows Bridge, Tailscale, Steam sign-in, or a separate app.
 
 RUSTIFY is an independent fan project and is not affiliated with Facepunch Studios.
+
+
+## Local checks
+
+Run `npm test` to validate the JavaScript syntax with Node.js before building. Run `npm run build` to create the static site in `dist/`.
