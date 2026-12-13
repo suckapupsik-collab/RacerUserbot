@@ -1,5 +1,29 @@
 // RUSTIFY Bridge client — all Rust+ discovery is handled by the local bridge.
-const RUSTIFY_BRIDGE = "http://127.0.0.1:8765";
+const RUSTIFY_BRIDGE_LOCAL = "http://127.0.0.1:8765";
+let RUSTIFY_BRIDGE_REMOTE = "";
+try { RUSTIFY_BRIDGE_REMOTE = localStorage.getItem("rustifyBridgeRemote") || ""; } catch {}
+let RUSTIFY_BRIDGE = RUSTIFY_BRIDGE_REMOTE || RUSTIFY_BRIDGE_LOCAL;
+function bridgeSetRemoteLocal() {
+  const input = document.getElementById("bridgeRemoteUrl");
+  if (input) input.value = "";
+  bridgeSetRemote();
+}
+function bridgeSetRemote() {
+  const input = document.getElementById("bridgeRemoteUrl");
+  const value = (input?.value || "").trim().replace(/\\/$/, "");
+  if (value && !/^https:\\/\\/[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.ts\\.net$/i.test(value)) {
+    toast("Нужен HTTPS адрес Tailscale вида https://pc.tailnet.ts.net");
+    return;
+  }
+  RUSTIFY_BRIDGE_REMOTE = value;
+  RUSTIFY_BRIDGE = value || RUSTIFY_BRIDGE_LOCAL;
+  try {
+    if (value) localStorage.setItem("rustifyBridgeRemote", value);
+    else localStorage.removeItem("rustifyBridgeRemote");
+  } catch {}
+  bridgeLoad().then(() => { if (typeof render === "function") render(); });
+  toast(value ? "Приватный Tailscale адрес сохранён" : "Локальный режим включён");
+}
 let bridgeStatus = null;
 let bridgeState = null;
 let bridgeBusy = false;
@@ -9,7 +33,11 @@ let bridgeCameraTimer = null;
 async function bridgeApi(path, options = {}) {
   const response = await fetch(RUSTIFY_BRIDGE + path, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+    headers: {
+      "Content-Type": "application/json",
+      ...(RUSTIFY_BRIDGE_REMOTE ? { "X-Rustify-Remote": "1" } : {}),
+      ...(options.headers || {})
+    }
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || body.title || "Bridge недоступен");
@@ -102,7 +130,17 @@ function bridgeStartCameraFrames() {
   if (bridgeCameraTimer) clearInterval(bridgeCameraTimer);
   const update = () => {
     const img = document.getElementById("bridgeCameraFrame");
-    if (img) img.src = RUSTIFY_BRIDGE + "/api/camera/frame?t=" + Date.now();
+    if (!img) return;
+    fetch(RUSTIFY_BRIDGE + "/api/camera/frame?t=" + Date.now(), {
+      headers: RUSTIFY_BRIDGE_REMOTE ? { "X-Rustify-Remote": "1" } : {}
+    }).then(r => r.ok ? r.blob() : null).then(blob => {
+      if (!blob || !document.getElementById("bridgeCameraFrame")) return;
+      const next = URL.createObjectURL(blob);
+      const old = img.dataset.objectUrl;
+      img.src = next;
+      img.dataset.objectUrl = next;
+      if (old) URL.revokeObjectURL(old);
+    }).catch(() => {});
   };
   update();
   bridgeCameraTimer = setInterval(update, 900);
@@ -141,6 +179,10 @@ function afterRenderBridge() {
       '<div class="listrow"><div>Локальный RUSTIFY Bridge<small>' + bridgeEsc(statusText) + '</small></div><span class="pill">' + (connected ? "CONNECTED" : "OFFLINE") + '</span></div>' +
       error +
       '<p>1. Нажми «Начать подключение». 2. Войди в Steam в открывшемся Chrome. 3. В Rust открой Rust+ → Pair with Server. Дальше сервер и сопряжённые устройства будут обнаруживаться автоматически.</p>' +
+      '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>Защищённый доступ с телефона / другого ПК</b><p>Установи Tailscale на ПК и телефон и войди в одну учётную запись. Включи приватный Serve командой из start.bat. Скопируй адрес вида https://pc.tailnet.ts.net и вставь сюда.</p>' +
+      '<input id="bridgeRemoteUrl" placeholder="https://pc.tailnet.ts.net" value="' + bridgeEsc(RUSTIFY_BRIDGE_REMOTE) + '" style="width:100%;margin:7px 0">' +
+      '<div class="row"><button class="btn" onclick="bridgeSetRemote()">Сохранить адрес</button><button class="action" onclick="bridgeSetRemoteLocal()">Локальный режим</button></div>' +
+      '<small>Режим: ' + (RUSTIFY_BRIDGE_REMOTE ? "PRIVATE TAILSCALE" : "LOCAL ONLY") + ' · публичный Funnel не используется.</small></div>' +
       '<div class="row"><button class="btn" onclick="bridgeStartPairing()">Начать подключение</button><button class="action" onclick="bridgeRefresh()">Обновить данные</button><button class="action" onclick="bridgeStop()">Отключить</button></div>' +
       '<p style="font-size:10px;color:var(--muted)">Bridge работает на твоём ПК. Пароль Steam вводится только в окне Steam/Chrome. Секреты остаются в %LOCALAPPDATA%\\RUSTIFY\\Bridge.</p>' +
       '<p><a href="https://github.com/suckapupsik-collab/RacerUserbot/tree/rustify/rustify/bridge" target="_blank" rel="noopener" style="color:var(--a2)">Инструкция и файлы Bridge</a></p>');
