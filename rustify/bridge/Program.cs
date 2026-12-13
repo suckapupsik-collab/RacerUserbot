@@ -17,7 +17,7 @@ var app = builder.Build();
 string lastRemoteIdentity = "";
 app.Use(async (context, next) =>
 {
-    var origin = context.Request.Headers.Origin.ToString();
+    var origin = context.Request.Headers["Origin"].ToString();
     var allowedOrigin = string.IsNullOrEmpty(origin) ||
         origin == "https://rustify-companion.pages.dev" ||
         origin == "http://localhost:8765" ||
