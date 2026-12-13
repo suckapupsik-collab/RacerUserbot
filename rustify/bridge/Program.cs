@@ -86,6 +86,7 @@ Task? pairingTask = null;
 PairingRecord? currentPairing = null;
 string? currentAuthToken = null;
 var reconnectGate = new SemaphoreSlim(1, 1);
+var refreshGate = new SemaphoreSlim(1, 1);
 
 void AddEvent(string kind, string message)
 {
@@ -95,7 +96,10 @@ void AddEvent(string kind, string message)
 
 async Task RefreshAsync(CancellationToken ct = default)
 {
-    if (rust is null) return;
+    await refreshGate.WaitAsync(ct);
+    try
+    {
+        if (rust is null) return;
 
     var info = await rust.GetInfoAsync(ct);
     if (info.IsSuccess) serverInfo = info.Data;
@@ -118,6 +122,8 @@ async Task RefreshAsync(CancellationToken ct = default)
         if (map.IsSuccess) serverMap = map.Data;
     }
 
+    }
+    finally { refreshGate.Release(); }
     lastUpdate = DateTimeOffset.UtcNow;
 }
 
