@@ -3,6 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
-    "build": "mkdir -p dist && cp index.html app.js dist/"
+    "test": "node --check app.js",
+    "build": "npm test && mkdir -p dist && cp index.html app.js _headers dist/"
   }
 }
