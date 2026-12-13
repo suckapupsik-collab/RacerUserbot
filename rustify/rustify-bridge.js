@@ -10,8 +10,8 @@ function bridgeSetRemoteLocal() {
 }
 function bridgeSetRemote() {
   const input = document.getElementById("bridgeRemoteUrl");
-  const value = (input?.value || "").trim().replace(/\\/$/, "");
-  if (value && !/^https:\\/\\/[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.ts\\.net$/i.test(value)) {
+  const value = (input?.value || "").trim().replace(/\/$/, "");
+  if (value && !/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net$/i.test(value)) {
     toast("Нужен HTTPS адрес Tailscale вида https://pc.tailnet.ts.net");
     return;
   }
