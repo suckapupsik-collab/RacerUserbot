@@ -31,22 +31,22 @@ app.Use(async (context, next) =>
     }
 
     var remoteRequested = context.Request.Headers["X-Rustify-Remote"] == "1";
-    if (remoteRequested && !HttpMethods.IsOptions(context.Request.Method))
+    var identity = context.Request.Headers["Tailscale-User-Login"].ToString();
+
+    if (remoteRequested && !HttpMethods.IsOptions(context.Request.Method) &&
+        string.IsNullOrWhiteSpace(identity))
     {
-        // Tailscale Serve strips caller-supplied identity headers and injects
-        // the authenticated tailnet identity on proxied requests.
-        var identity = context.Request.Headers["Tailscale-User-Login"].ToString();
-        if (string.IsNullOrWhiteSpace(identity))
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsJsonAsync(new { error = "Нет подтверждённой Tailscale identity. Открой RUSTIFY через приватный Tailscale Serve." });
-            return;
-        }
-        if (identity != lastRemoteIdentity)
-        {
-            lastRemoteIdentity = identity;
-            AddEvent("remote-access", "Доступ по Tailscale: " + identity);
-        }
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await context.Response.WriteAsJsonAsync(new { error = "Нет подтверждённой Tailscale identity. Открой RUSTIFY через приватный Tailscale Serve." });
+        return;
+    }
+
+    // Serve strips caller-supplied identity headers and injects the authenticated
+    // tailnet identity. Record every request that arrived through the private proxy.
+    if (!string.IsNullOrWhiteSpace(identity) && identity != lastRemoteIdentity)
+    {
+        lastRemoteIdentity = identity;
+        AddEvent("remote-access", "Доступ по Tailscale: " + identity);
     }
 
     if (context.Request.Headers.ContainsKey("Access-Control-Request-Private-Network"))
