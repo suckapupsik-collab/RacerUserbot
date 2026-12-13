@@ -82,7 +82,7 @@ async function showMoreServers(){
   const button=$('serverMore');if(button){button.disabled=true;button.textContent='Загружаем...';}
   const p=new URLSearchParams({sort:$('serverSort')?.value||'players',page:String(serverPage+1)});
   const q=$('serverQuery')?.value.trim()||'',region=$('serverRegion')?.value||'',modded=$('serverModded')?.value||'';
-  if(q.length>=3)p.set('q',q);if(region)p.set('region',region);if(modded!=='')p.set('modded',modded);if($('serverWiped')?.checked)p.set('justWiped','1');
+  if(q.length>=3)p.set('q',q);if(region)p.set('region',region.toLowerCase());if(modded!=='')p.set('modded',modded);if($('serverWiped')?.checked)p.set('justWiped','1');
   try{
     const res=await api('/servers/?'+p.toString(),60000);
     if(active!=='servers')return;
