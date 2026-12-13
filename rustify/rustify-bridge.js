@@ -182,7 +182,8 @@ function afterRenderBridge() {
       '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>Защищённый доступ с телефона / другого ПК</b><p>Установи Tailscale на ПК и телефон и войди в одну учётную запись. Включи приватный Serve командой из start.bat. Скопируй адрес вида https://pc.tailnet.ts.net и вставь сюда.</p>' +
       '<input id="bridgeRemoteUrl" placeholder="https://pc.tailnet.ts.net" value="' + bridgeEsc(RUSTIFY_BRIDGE_REMOTE) + '" style="width:100%;margin:7px 0">' +
       '<div class="row"><button class="btn" onclick="bridgeSetRemote()">Сохранить адрес</button><button class="action" onclick="bridgeSetRemoteLocal()">Локальный режим</button></div>' +
-      '<small>Режим: ' + (RUSTIFY_BRIDGE_REMOTE ? "PRIVATE TAILSCALE" : "LOCAL ONLY") + ' · публичный Funnel не используется.</small></div>' +
+      '<small>Режим: ' + (RUSTIFY_BRIDGE_REMOTE ? "PRIVATE TAILSCALE" : "LOCAL ONLY") + ' · публичный Funnel не используется.</small>' +
+      (bridgeStatus?.remoteAccess?.lastIdentity ? '<small>Последний подтверждённый вход: ' + bridgeEsc(bridgeStatus.remoteAccess.lastIdentity) + '</small>' : '') + '</div>' +
       '<div class="row"><button class="btn" onclick="bridgeStartPairing()">Начать подключение</button><button class="action" onclick="bridgeRefresh()">Обновить данные</button><button class="action" onclick="bridgeStop()">Отключить</button></div>' +
       '<p style="font-size:10px;color:var(--muted)">Bridge работает на твоём ПК. Пароль Steam вводится только в окне Steam/Chrome. Секреты остаются в %LOCALAPPDATA%\\RUSTIFY\\Bridge.</p>' +
       '<p><a href="https://github.com/suckapupsik-collab/RacerUserbot/tree/rustify/rustify/bridge" target="_blank" rel="noopener" style="color:var(--a2)">Инструкция и файлы Bridge</a></p>');
