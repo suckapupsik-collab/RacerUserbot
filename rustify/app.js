@@ -59,36 +59,59 @@ async function loadHome(){
   }catch(error){if(active==='home'){$('homeServers').innerHTML=empty('◈','Список временно недоступен','Попробуй обновить страницу позже.');$('homeUpdates').innerHTML=empty('◷','Новости не загрузились','');toast(error.message);}}
 }
 function renderServersShell(){return pageHead('КАТАЛОГ','Серверы Rust','Найди сервер по названию, региону, вайпу или количеству игроков.')+'<div class="toolbar"><input id="serverQuery" class="input search" placeholder="Название сервера (от 3 символов)" onkeydown="if(event.key===\'Enter\')loadServers(true)"><select id="serverRegion" class="select" onchange="loadServers(true)"><option value="">Все регионы</option><option value="EU">Европа</option><option value="RU">Россия</option><option value="NA">Северная Америка</option><option value="SA">Южная Америка</option></select><select id="serverSort" class="select" onchange="loadServers(true)"><option value="players">По онлайну</option><option value="wiped">Недавно вайпнули</option><option value="wipe">Скоро вайп</option><option value="queue">По очереди</option></select><select id="serverModded" class="select" onchange="loadServers(true)"><option value="">Все типы</option><option value="0">Vanilla</option><option value="1">Modded</option></select><label class="pill"><input id="serverWiped" type="checkbox" onchange="loadServers(true)" style="accent-color:#e8753d;vertical-align:middle"> Только свежий вайп</label></div><div class="section-title"><h2>Найденные серверы</h2><small id="serverCount">Загрузка...</small></div><div id="serverList" class="server-list"><div class="skeleton"></div><div class="skeleton"></div></div><button id="serverMore" class="btn secondary loadmore hidden" onclick="showMoreServers()">Показать ещё</button><div class="mini" style="margin-top:15px">Данные обновляются у источника в течение минуты. <a href="https://rustly.com/" target="_blank" rel="noopener" style="color:#d7a17e">Rustly</a></div>';}
+function serverRegionKey(region){return region==='RU'?'eu':String(region||'').toLowerCase();}
+function serverParams(page){
+  const region=$('serverRegion')?.value||'';
+  const p=new URLSearchParams({sort:$('serverSort')?.value||'players',page:String(page)});
+  const q=$('serverQuery')?.value.trim()||'',modded=$('serverModded')?.value||'';
+  if(q.length>=3)p.set('q',q);
+  if(region)p.set('region',serverRegionKey(region));
+  if(modded!=='')p.set('modded',modded);
+  if($('serverWiped')?.checked)p.set('justWiped','1');
+  return p;
+}
+function filterServerRegion(rows){
+  const region=$('serverRegion')?.value||'';
+  return region?rows.filter(x=>String(x.region||'').toUpperCase()===region):rows;
+}
 async function loadServers(reset=false){
-  if(reset){serverPage=1;visibleServers=12;}
+  if(reset){serverPage=1;visibleServers=12;serverData=[];serverTotal=0;}
   const list=$('serverList');if(!list)return;
   list.innerHTML='<div class="skeleton"></div><div class="skeleton"></div>';
-  const p=new URLSearchParams({sort:$('serverSort')?.value||'players',page:String(serverPage)});
-  const q=$('serverQuery')?.value.trim()||'', region=$('serverRegion')?.value||'', modded=$('serverModded')?.value||'';
-  if(q.length>=3)p.set('q',q);if(region)p.set('region',region.toLowerCase());if(modded!=='')p.set('modded',modded);if($('serverWiped')?.checked)p.set('justWiped','1');
-  try{const res=await api('/servers/?'+p.toString(),60000);if(active!=='servers')return;serverData=res.data||[];serverPage=1;serverTotal=Number(res.meta?.total)||serverData.length;$('serverCount').textContent=fmt(serverTotal)+' серверов';drawServerList();}
-  catch(error){if(active==='servers'){list.innerHTML=empty('◈','Не получилось загрузить серверы',esc(error.message));$('serverCount').textContent='Попробуй ещё раз';}}
+  try{
+    const res=await api('/servers/?'+serverParams(serverPage).toString(),60000);
+    if(active!=='servers')return;
+    serverData=filterServerRegion(res.data||[]);
+    serverPage=1;
+    serverTotal=Number(res.meta?.total)||serverData.length;
+    $('serverCount').textContent=$('serverRegion')?.value?fmt(serverData.length)+' загружено':fmt(serverTotal)+' серверов';
+    drawServerList();
+  }catch(error){
+    if(active==='servers'){list.innerHTML=empty('◈','Не получилось загрузить серверы',esc(error.message));$('serverCount').textContent='Попробуй ещё раз';}
+  }
 }
 function serverCard(s){
   const pct=s.maxPlayers?Math.min(100,Math.round(s.players/s.maxPlayers*100)):0, saved=favorites.includes(s.slug);
   return '<article class="server-card" onclick="openServer(\''+esc(s.slug)+'\')"><div class="server-card-top"><div class="server-name">'+esc(s.name)+'</div><button class="icon-btn '+(saved?'saved':'')+'" aria-label="Избранное" onclick="toggleFavorite(\''+esc(s.slug)+'\',event)">'+(saved?'★':'☆')+'</button></div><div class="server-meta"><span class="pill">'+esc(s.region||'Регион —')+'</span><span class="pill">'+(s.modded?'Modded':'Vanilla')+'</span><span class="pill">'+(s.teamLimit&&s.teamLimit<100?'Команда '+s.teamLimit:'Без лимита')+'</span></div><div class="server-numbers"><span><b>'+fmt(s.players)+'</b> / '+fmt(s.maxPlayers)+'</span><span class="muted">'+pct+'%</span></div><div class="bar"><span style="width:'+pct+'%"></span></div><div class="server-footer"><span>Вайп: '+date(s.lastWipeAt)+'</span><span>'+(s.queued?('Очередь '+fmt(s.queued)):'Онлайн')+' ↗</span></div></article>';
 }
-function drawServerList(){const list=$('serverList');if(!list)return;const rows=serverData.slice(0,visibleServers);list.innerHTML=rows.length?rows.map(serverCard).join(''):empty('⌕','Ничего не найдено','Измени параметры поиска.');const more=$('serverMore');if(more)more.classList.toggle('hidden',visibleServers>=serverTotal);}
+function drawServerList(){const list=$('serverList');if(!list)return;const rows=serverData.slice(0,visibleServers);list.innerHTML=rows.length?rows.map(serverCard).join(''):empty('⌕','Ничего не найдено','Измени параметры поиска.');const more=$('serverMore');if(more)more.classList.toggle('hidden',visibleServers>=serverData.length&&serverPage*50>=serverTotal);}
 async function showMoreServers(){
   if(loadingMoreServers)return;
   if(visibleServers<serverData.length){visibleServers=Math.min(visibleServers+12,serverData.length);drawServerList();return;}
-  if(serverData.length>=serverTotal)return;
+  if(serverPage*50>=serverTotal)return;
   loadingMoreServers=true;
   const button=$('serverMore');if(button){button.disabled=true;button.textContent='Загружаем...';}
-  const p=new URLSearchParams({sort:$('serverSort')?.value||'players',page:String(serverPage+1)});
-  const q=$('serverQuery')?.value.trim()||'',region=$('serverRegion')?.value||'',modded=$('serverModded')?.value||'';
-  if(q.length>=3)p.set('q',q);if(region)p.set('region',region.toLowerCase());if(modded!=='')p.set('modded',modded);if($('serverWiped')?.checked)p.set('justWiped','1');
   try{
-    const res=await api('/servers/?'+p.toString(),60000);
+    const nextPage=serverPage+1;
+    const res=await api('/servers/?'+serverParams(nextPage).toString(),60000);
     if(active!=='servers')return;
-    const next=res.data||[];serverPage++;serverData=serverData.concat(next);
+    serverPage=nextPage;
+    const next=filterServerRegion(res.data||[]);
+    serverData=serverData.concat(next);
     if(Number(res.meta?.total))serverTotal=Number(res.meta.total);
-    visibleServers=Math.min(visibleServers+12,serverData.length);drawServerList();
+    visibleServers=Math.min(visibleServers+12,serverData.length);
+    $('serverCount').textContent=$('serverRegion')?.value?fmt(serverData.length)+' загружено':fmt(serverTotal)+' серверов';
+    drawServerList();
   }catch(error){toast(error.message);}
   finally{loadingMoreServers=false;if(button){button.disabled=false;button.textContent='Показать ещё';}}
 }
