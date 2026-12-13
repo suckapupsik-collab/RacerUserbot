@@ -65,7 +65,7 @@ async function loadServers(reset=false){
   list.innerHTML='<div class="skeleton"></div><div class="skeleton"></div>';
   const p=new URLSearchParams({sort:$('serverSort')?.value||'players',page:String(serverPage)});
   const q=$('serverQuery')?.value.trim()||'', region=$('serverRegion')?.value||'', modded=$('serverModded')?.value||'';
-  if(q.length>=3)p.set('q',q);if(region)p.set('region',region);if(modded!=='')p.set('modded',modded);if($('serverWiped')?.checked)p.set('justWiped','1');
+  if(q.length>=3)p.set('q',q);if(region)p.set('region',region.toLowerCase());if(modded!=='')p.set('modded',modded);if($('serverWiped')?.checked)p.set('justWiped','1');
   try{const res=await api('/servers/?'+p.toString(),60000);if(active!=='servers')return;serverData=res.data||[];serverPage=1;serverTotal=Number(res.meta?.total)||serverData.length;$('serverCount').textContent=fmt(serverTotal)+' серверов';drawServerList();}
   catch(error){if(active==='servers'){list.innerHTML=empty('◈','Не получилось загрузить серверы',esc(error.message));$('serverCount').textContent='Попробуй ещё раз';}}
 }
