@@ -4,6 +4,6 @@
   "private": true,
   "scripts": {
     "test": "node --check app.js",
-    "build": "npm test && mkdir -p dist && cp index.html app.js _headers dist/"
+    "build": "npm test && mkdir -p dist && cp index.html app.js dist/ && if [ -f _headers ]; then cp _headers dist/; fi"
   }
 }
