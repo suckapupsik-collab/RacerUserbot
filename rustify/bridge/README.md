@@ -14,7 +14,7 @@ Local Rust+ companion service for the Cloudflare Pages dashboard. It performs na
 
 Run `start.bat`. It attempts to configure **Tailscale Serve** on port 8765 if Tailscale is installed, then starts the Bridge. The API itself listens only on `127.0.0.1:8765`.
 
-Tailscale Serve is private to your tailnet. The launcher does not use Funnel. Keep the Tailscale tailnet limited to devices and people you trust. Never expose port 8765 with router port forwarding or a public tunnel.
+Tailscale Serve is private to your tailnet. The launcher does not use Funnel. Every device/user with access to this Tailscale tailnet can reach the Bridge, so keep the tailnet limited to your own trusted devices and people; remove unknown devices in the Tailscale admin console. Never expose port 8765 with router port forwarding or a public tunnel.
 
 ## Connect from a phone or another PC
 
