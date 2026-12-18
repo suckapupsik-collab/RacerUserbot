@@ -2,7 +2,7 @@ name: Import LOTIFY Firefox files
 on:
   push:
     paths:
-      - LOTIFY-Firefox.zip
+      - LOTIFY-Firefox.zip.part*
 permissions:
   contents: write
 jobs:
@@ -16,8 +16,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cat LOTIFY-Firefox.zip.part* | base64 --decode > /tmp/LOTIFY-Firefox.zip
           mkdir -p /tmp/lotify-firefox
-          unzip -q LOTIFY-Firefox.zip -d /tmp/lotify-firefox
+          unzip -q /tmp/LOTIFY-Firefox.zip -d /tmp/lotify-firefox
           find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf -- {} +
           cp -a /tmp/lotify-firefox/. .
           git add -A
