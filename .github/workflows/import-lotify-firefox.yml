@@ -1,0 +1,27 @@
+name: Import LOTIFY Firefox files
+on:
+  push:
+    paths:
+      - LOTIFY-Firefox.zip
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Replace repository contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/lotify-firefox
+          unzip -q LOTIFY-Firefox.zip -d /tmp/lotify-firefox
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf -- {} +
+          cp -a /tmp/lotify-firefox/. .
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Replace repository with LOTIFY-Firefox project"
+          git push
